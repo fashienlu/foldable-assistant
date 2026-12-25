@@ -1,4 +1,4 @@
-name: Candidate unsigned Android compile
+name: Candidate unsigned Android deliver
 on:
   push:
     branches: ['frontend/v2.4.42']
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   compile:
-    if: github.event.before == '58dafe6add40e128afd746703dc9f22f906ea59e'
+    if: github.event.before == 'eaca6586d300157bb0ba3e767cdba7c2017b9704'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -87,4 +87,19 @@ jobs:
             echo 'Unexpected signature; not accepted'
             exit 1
           fi
-          echo 'Unsigned candidate verified; no artifacts retained or released.'
+          test "$(stat -c %s "$apk")" -lt 104857600
+          mkdir -p "$RUNNER_TEMP/foldable-v2442-delivery"
+          cp -- "$apk" "$RUNNER_TEMP/foldable-v2442-delivery/2.4.42-code126-unsigned.apk"
+          (cd "$RUNNER_TEMP/foldable-v2442-delivery" && sha256sum 2.4.42-code126-unsigned.apk > SHA256SUMS)
+          echo 'Unsigned candidate verified; private artifact expires after one day.'
+      - name: Preserve only the verified unsigned APK for delivery
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: foldable-v2442-unsigned-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/foldable-v2442-delivery/2.4.42-code126-unsigned.apk
+            ${{ runner.temp }}/foldable-v2442-delivery/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: false
