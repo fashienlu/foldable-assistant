@@ -1,13 +1,22 @@
-name: Candidate unsigned Android deliver
+name: Manual unsigned Android verification
 on:
-  push:
-    branches: ['frontend/v2.4.42']
-    paths: ['.github/workflows/candidate-linux-compile.yml']
+  workflow_dispatch:
+    inputs:
+      confirm_free_compute:
+        description: Confirm sufficient free Actions compute quota
+        required: true
+        default: false
+        type: boolean
+      preserve_unsigned_artifact:
+        description: Retain verified unsigned APK privately for one day
+        required: true
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
   compile:
-    if: github.event.before == 'eaca6586d300157bb0ba3e767cdba7c2017b9704'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_free_compute && github.ref_name == 'frontend/v2.4.42'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -91,8 +100,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/foldable-v2442-delivery"
           cp -- "$apk" "$RUNNER_TEMP/foldable-v2442-delivery/2.4.42-code126-unsigned.apk"
           (cd "$RUNNER_TEMP/foldable-v2442-delivery" && sha256sum 2.4.42-code126-unsigned.apk > SHA256SUMS)
-          echo 'Unsigned candidate verified; private artifact expires after one day.'
+          echo 'Unsigned candidate verified. Optional private artifact is retained only when manually selected.'
       - name: Preserve only the verified unsigned APK for delivery
+        if: inputs.preserve_unsigned_artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: foldable-v2442-unsigned-${{ github.run_id }}

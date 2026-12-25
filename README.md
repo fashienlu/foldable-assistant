@@ -4,7 +4,7 @@ Independent Android application for physical foldable-screen operation. This rep
 
 ## Baseline and maintenance state
 
-- Package `com.bliss.headless.rustpreview`; verified installed baseline 2.4.39 (version code 123). 2.4.40 and 2.4.41 (code 125) were later local candidates, not confirmed installed. This source candidate is 2.4.42 (code 126), based on the maintained 2.4.41 source. It is not installed or released.
+- Package `com.bliss.headless.rustpreview`; verified installed baseline 2.4.39 (version code 123). 2.4.40 and 2.4.41 (code 125) were later local candidates, not confirmed installed. Version 2.4.42 (code 126), based on the maintained 2.4.41 source, was installed as a same-signature in-place upgrade on 2026-12-25 at 14:55 (UTC+08:00). Its frontend passed the explicitly authorized real-device checks. Physical folding, outer-screen touch and physical-screen-service behavior remain unverified. No public release was made.
 - React Native 0.89 / React 19.3 / TypeScript native UI, Android Java native module and Rust screen-policy core. Existing Shizuku interaction and screen permissions are retained; no WebView.
 - This repository deliberately starts as a new history. Prior third-party credits remain in LICENSE and NOTICE. No APK, signing key, user/device settings, private network configurations, compiled Rust core, or local caches are committed.
 
@@ -15,8 +15,8 @@ Independent Android application for physical foldable-screen operation. This rep
 3. Run `pwsh -File scripts/build-native-core.ps1`. It builds the Rust static library and JNI shared library from the source in `rust/`, producing the ignored `android/app/src/main/jniLibs/arm64-v8a/libflip_screen_core.so`.
 4. `cd android; .\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a`. Output is an unsigned release candidate; use your own signing setup outside this repository only after acceptance. The debug variant has a separate application ID suffix `.screenrnqa` and must not be treated as a device upgrade.
 
-Ordinary builds use official Gradle repositories and the locked JavaScript graph. Offline builds require the exact dependency cache. No embedded Metro server is needed for the assembled APK. Do not uninstall an installed version to bypass signature checks.
+Ordinary builds use official Gradle repositories and the locked JavaScript graph. A successful clean Ubuntu CI build used the exact NDK and SDK, compiled the Rust/JNI core and built and checked an unsigned arm64 release package. The workflow is manual-only and requires explicit confirmation of available free compute; it retains no artifact unless separately selected. Offline builds require the exact dependency cache. No embedded Metro server is needed for the assembled APK. Do not uninstall an installed version to bypass signature checks.
 
 ## Acceptance
 
-No privileged fold/shizuku action at startup; only explicit actions can start/stop the folding session. Verify screen topology, fold-state selection/reset, app fullscreen allowlist, selectable touch device selection, rotation/mirror options, start/stop touch relay and diagnostics on a test/device after explicit authorization. Unit tests use synthetic data and do not verify actual hardware posture or touch behavior.
+No privileged fold/Shizuku action at startup; only explicit actions can start/stop the folding session. The 2.4.42 frontend was verified on an independent on-device display: system, light and dark appearance, quick navigation, scrolling, refresh and diagnostic-section presentation. Existing app data, authorization and grants were retained, and the app appearance was restored to system. Real physical folding, outer-screen touch, connection of the physical screen service and frame rate have not been measured; see docs/CHANGELOG.md for the exact acceptance scope.
