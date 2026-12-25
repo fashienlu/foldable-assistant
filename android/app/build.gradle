@@ -82,8 +82,8 @@ android {
         applicationId "com.bliss.headless.rustpreview"
         minSdkVersion 29
         targetSdkVersion 35
-        versionCode 125
-        versionName "2.4.41"
+        versionCode 126
+        versionName "2.4.42"
         buildConfigField "boolean", "RUST_CORE_ENABLED", "false"
     }
     buildFeatures { buildConfig true }

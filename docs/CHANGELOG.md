@@ -1,0 +1,7 @@
+# 2.4.42 frontend redesign (candidate)
+
+- Native React Native presentation, AMOLED black with visible surface hierarchy, warm neutral accents, outlined interactive controls, an explicit three-mode appearance preference (system/light/dark), compact and wide responsive layouts, anchored navigation, and a native picker. Animation respects the system reduce-motion setting.
+- Remains the standalone physical folding-screen assistant. No new permissions, no additional backend, no web wrapper, no new JavaScript dependency or change to the Rust engine. The native package registers only an appearance preference module; the physical screen module and all existing action contracts are retained.
+- Verification: type check passed; two Jest suites / five synthetic tests passed, covering initial state without privileged actions, selectable touch and rotation parameters, disconnection, topology error, and appearance restoration/persistence mock.
+- Production APK / real phone / inner and outer panel visual and hardware acceptance are **not verified**. An isolated release build stopped during configuration: exact Android NDK 28.2.13676358 is incomplete on the development machine (missing source.properties and compiler). Native appearance module compilation and native core rebuild require the complete official NDK and SDK; do not treat unit tests as a signed release.
+- Installed baseline remains 2.4.39 (code 123); 2.4.40/41 were later candidates. No device action or release performed.

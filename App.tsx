@@ -1,16 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Alert,
+  Appearance,
   AppState,
   Modal,
   NativeModules,
-  Button,
+  FlatList,
+  Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Switch,
   Text,
   View,
   useColorScheme,
+  useWindowDimensions,
 } from "react-native";
 
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -66,6 +71,9 @@ type Bridge = { [K in Method]: (params: Args[K]) => Promise<unknown> };
 const native = NativeModules.PhysicalScreen as Bridge | undefined;
 const rotations: Rotation[] = [0, 90, 180, 270];
 const empty = {};
+type ThemeMode = "system" | "light" | "dark";
+const appearance = NativeModules.FoldableAppearance as { read: () => Promise<ThemeMode>; write: (mode: ThemeMode) => Promise<boolean> } | undefined;
+const hasMode = (value: unknown): value is ThemeMode => value === "system" || value === "light" || value === "dark";
 const pickNames = {
   states: "选择折叠状态",
   apps: "选择应用",
@@ -80,12 +88,35 @@ export default function App() {
   );
 }
 function ScreenDashboard() {
-  const dark = useColorScheme() === "dark";
-  const text = dark ? "#f7f7f8" : "#17191b",
-    muted = dark ? "#aab2b7" : "#475660";
-  const bg = dark ? "#121212" : "#ffffff",
-    panel = dark ? "#121212" : "#ffffff";
-  const accent = "#1565C0";
+  const scheme = useColorScheme();
+  const { width, fontScale } = useWindowDimensions();
+  const [themeMode, setThemeMode] = useState<ThemeMode>("system");
+  const [reduceMotion, setReduceMotion] = useState(true);
+  const dark = themeMode === "dark" || (themeMode === "system" && scheme === "dark");
+  const palette = dark ? {
+    bg: "#000000", panel: "#111111", raised: "#1e1e1e", border: "#3c3a3a", text: "#f3f2ef",
+    muted: "#b4b0ad", secondary: "#92908e", accent: "#e2b0bd", accentBg: "#35282e", success: "#a8d7b4", warning: "#f0cc83"
+  } : {
+    bg: "#f4f3f1", panel: "#ffffff", raised: "#eeece9", border: "#d6d1cc", text: "#1a1918",
+    muted: "#625f5b", secondary: "#77716b", accent: "#88485c", accentBg: "#f3e4e9", success: "#326744", warning: "#815700"
+  };
+  const { bg, panel, text, muted, accent } = palette;
+  const narrow = width < 420 || fontScale > 1.2;
+  const wide = width >= 600 && fontScale <= 1.2;
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const anchors = useRef<Record<string, number>>({});
+  const selectTheme = (mode: ThemeMode, persist = true) => {
+    setThemeMode(mode);
+    Appearance.setColorScheme?.(mode === "system" ? "unspecified" : mode);
+    if (persist) void appearance?.write(mode).catch(() => {});
+  };
+  useEffect(() => {
+    let active = true;
+    void appearance?.read().then((mode) => { if (active && hasMode(mode)) selectTheme(mode, false); }).catch(() => {});
+    void AccessibilityInfo.isReduceMotionEnabled?.().then((value) => { if (active) setReduceMotion(value); }).catch(() => {});
+    const subscription = AccessibilityInfo.addEventListener?.("reduceMotionChanged", (value) => setReduceMotion(value));
+    return () => { active = false; subscription?.remove(); };
+  }, []);
   const [state, setState] = useState<Status>();
   const [busy, setBusy] = useState(false),
     [notice, setNotice] = useState("");
@@ -240,16 +271,14 @@ function ScreenDashboard() {
   const engineBlocked =
     !state?.connected || !state?.binder || !state?.authorized || !state?.core;
   const groupHint = () => (engineBlocked ? hint(blocker) : null);
-  const keyButton = (label: string, onPress: () => void, disabled = false) => (
-    <View>
-      <Button
-        title={label}
-        accessibilityLabel={label}
-        disabled={disabled}
-        onPress={onPress}
-        color={accent}
-      />
-    </View>
+  const keyButton = (label: string, onPress: () => void, disabled = false, emphasized = false, selected = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }}
+      disabled={disabled} onPress={onPress} android_ripple={reduceMotion ? undefined : { color: palette.border, foreground: true }}
+      style={({ pressed }) => [styles.button, narrow ? styles.buttonNarrow : styles.buttonWide,
+        { backgroundColor: disabled ? panel : emphasized || selected ? palette.accentBg : palette.raised,
+          borderColor: selected || pressed ? accent : palette.border, opacity: disabled ? 0.55 : 1 }] }>
+      <Text style={[styles.buttonLabel, { color: emphasized || selected ? accent : text }]}>{label}</Text>
+    </Pressable>
   );
   const exec = <K extends Method>(
     label: string,
@@ -263,39 +292,56 @@ function ScreenDashboard() {
       busy || opts?.disabled === true || (!opts?.system && engineBlocked)
     );
   const section = (label: string, content: React.ReactNode) => (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: panel,
-          borderTopColor: dark ? "#444444" : "#dddddd",
-        },
-      ]}
-    >
-      <Text
-        accessibilityRole="header"
-        style={[styles.heading, { color: text }]}
-      >
-        {label}
-      </Text>
+    <View onLayout={(e) => { anchors.current[label] = e.nativeEvent.layout.y; }}
+      style={[styles.card, { backgroundColor: panel, borderColor: palette.border, padding: narrow ? 14 : 18 }]}>
+      <View style={styles.sectionHeader}>
+        <View style={[styles.sectionMark, { backgroundColor: palette.accentBg }]}><Text style={{ color: accent, fontSize: 15 }}>•</Text></View>
+        <Text accessibilityRole="header" style={[styles.heading, { color: text }]}>{label}</Text>
+      </View>
       <View style={styles.actions}>{content}</View>
     </View>
   );
+  const jump = (label: string) => { const y = anchors.current[label]; if (typeof y === "number") scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: !reduceMotion }); };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
-      <ScrollView contentContainerStyle={styles.frame}>
-        <View style={styles.header}>
-          <View>
-            <Text style={{ color: muted }}>MIX FLIP 2</Text>
-            <Text
-              accessibilityRole="header"
-              style={[styles.title, { color: text }]}
-            >
-              折叠屏助手
-            </Text>
+      <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
+      <ScrollView ref={scroll} contentContainerStyle={[styles.frame, { padding: narrow ? 12 : wide ? 22 : 16, maxWidth: wide ? 920 : 640 }] }>
+        <View style={[styles.hero, { backgroundColor: panel, borderColor: palette.border }]}>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={[styles.eyebrow, { color: accent }]}>MIX FLIP 2 · 屏幕协同</Text>
+              <Text accessibilityRole="header" style={[styles.title, { color: text }]}>折叠屏助手</Text>
+              <Text style={[styles.subtitle, { color: muted }]}>折叠、外屏与触控的独立工作台</Text>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="刷新状态" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void refresh()}
+              style={({ pressed }) => [styles.refresh, { backgroundColor: pressed ? palette.accentBg : palette.raised, borderColor: palette.border }]}>
+              <Text style={[styles.buttonLabel, { color: text }]}>刷新状态</Text>
+            </Pressable>
           </View>
-          {keyButton("刷新状态", () => void refresh(), busy)}
+          <View style={[styles.statusPill, { backgroundColor: palette.raised, borderColor: palette.border }]}>
+            <View style={[styles.dot, { backgroundColor: state?.connected ? palette.success : palette.warning }]} />
+            <Text accessibilityLiveRegion="polite" style={[styles.statusLabel, { color: state?.connected ? palette.success : palette.warning }]}>{title}{busy ? " · 正在执行" : ""}</Text>
+          </View>
+          <View style={[styles.separator, { backgroundColor: palette.border }]} />
+          <Text style={[styles.eyebrow, { color: muted }]}>外观</Text>
+          <View style={styles.themeRow}>
+            {([ ["system","跟随系统"], ["light","浅色"], ["dark","深色"] ] as const).map(([mode,label]) => (
+              <Pressable key={mode} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:themeMode===mode}} onPress={() => selectTheme(mode)}
+                style={[styles.themeChip,{ borderColor:themeMode===mode?accent:palette.border, backgroundColor:themeMode===mode?palette.accentBg:palette.raised }]}><Text style={[styles.themeLabel,{color:themeMode===mode?accent:text}]}>{label}</Text></Pressable>
+            ))}
+          </View>
         </View>
+        <View style={[styles.quickNav, { backgroundColor: panel, borderColor: palette.border }]}>
+          <Text style={[styles.eyebrow, { color: muted }]}>快捷入口</Text>
+          <View style={styles.navRow}>
+            {([["折叠会话","会话"],["内外屏与折叠状态","屏幕"],["外屏应用","外屏"],["外屏触控","触控"],["屏幕诊断","诊断"]] as const).map(([target,label]) => (
+              <Pressable key={target} accessibilityRole="button" accessibilityLabel={"跳转到"+target} onPress={() => jump(target)} style={({pressed})=>[styles.navChip,{backgroundColor:pressed?palette.accentBg:palette.raised,borderColor:palette.border}]}><Text style={[styles.themeLabel,{color:text}]}>{label}</Text></Pressable>
+            ))}
+          </View>
+        </View>
+        {notice !== "" && <View accessibilityLiveRegion="polite" style={[styles.resultCard,{backgroundColor:panel,borderColor:palette.border}]}>
+          <Text accessibilityRole="header" style={[styles.heading,{color:text}]}>操作结果</Text><Text selectable style={[styles.full,{color:muted}]}>{notice}</Text>
+        </View>}
         {section(
           "折叠会话",
           <>
@@ -405,6 +451,8 @@ function ScreenDashboard() {
                 accessibilityLabel="水平镜像"
                 value={mirrorX}
                 onValueChange={setMirrorX}
+                trackColor={{ false: palette.border, true: palette.accentBg }}
+                thumbColor={mirrorX ? accent : palette.secondary}
               />
             </View>
             <View style={styles.full}>
@@ -413,6 +461,8 @@ function ScreenDashboard() {
                 accessibilityLabel="垂直镜像"
                 value={mirrorY}
                 onValueChange={setMirrorY}
+                trackColor={{ false: palette.border, true: palette.accentBg }}
+                thumbColor={mirrorY ? accent : palette.secondary}
               />
             </View>
             {exec(
@@ -430,45 +480,19 @@ function ScreenDashboard() {
             {groupHint()}
             {exec("查看触控状态", "touchStatus", empty)}
             {exec("查看会话诊断", "diagnostics", empty)}
-            {notice !== "" && (
-              <Text
-                selectable
-                accessibilityLiveRegion="polite"
-                style={[styles.full, { color: text }]}
-              >
-                {notice}
-              </Text>
-            )}
+
           </>
         )}
-        <Modal
-          visible={picker !== undefined}
-          animationType="none"
-          onRequestClose={() => setPicker(undefined)}
-        >
+        <Modal visible={picker !== undefined} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => setPicker(undefined)}>
           <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
-            <ScrollView contentContainerStyle={styles.frame}>
-              <Text style={[styles.heading, { color: text }]}>
-                {picker && pickNames[picker.kind]}
-              </Text>
-              {keyButton("取消", () => setPicker(undefined))}
-              {picker?.items.map((i, index) => (
-                <React.Fragment key={index}>
-                  {keyButton(
-                    String(
-                      i.label ??
-                        i.name ??
-                        i.path ??
-                        i.id ??
-                        i.pkg ??
-                        i.package ??
-                        "未命名"
-                    ),
-                    () => select(i)
-                  )}
-                </React.Fragment>
-              ))}
-            </ScrollView>
+            <View style={[styles.modalHeader,{backgroundColor:panel,borderColor:palette.border}]}>
+              <Text accessibilityRole="header" style={[styles.heading,{color:text,flex:1}]}>{picker && pickNames[picker.kind]}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={() => setPicker(undefined)} style={[styles.refresh,{backgroundColor:palette.raised,borderColor:palette.border}]}><Text style={[styles.buttonLabel,{color:text}]}>取消</Text></Pressable>
+            </View>
+            <FlatList data={picker?.items ?? []} keyExtractor={(item,index)=>String(item.id ?? item.path ?? item.package ?? item.pkg ?? index)+":"+index}
+              contentContainerStyle={[styles.frame,{padding:narrow?12:18,maxWidth:wide?920:640}]}
+              renderItem={({item:i}) => <View style={[styles.pickerRow,{backgroundColor:panel,borderColor:palette.border}]}>{keyButton(String(i.label ?? i.name ?? i.path ?? i.id ?? i.pkg ?? i.package ?? "未命名"),()=>select(i),false,true)}</View>}
+            />
           </SafeAreaView>
         </Modal>
       </ScrollView>
@@ -477,24 +501,26 @@ function ScreenDashboard() {
 }
 
 const styles = StyleSheet.create({
-  frame: {
-    alignSelf: "center",
-    width: "100%",
-    maxWidth: 760,
-    padding: 16,
-    gap: 12,
-  },
-  header: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    paddingVertical: 6,
-  },
-  title: { fontSize: 28, fontWeight: "700" },
-  heading: { fontSize: 20, fontWeight: "700", marginBottom: 10 },
-  card: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 16 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  full: { width: "100%", paddingVertical: 4 },
+  frame:{alignSelf:"center",width:"100%",paddingBottom:28,gap:14},
+  hero:{borderWidth:1,borderRadius:26,padding:18,gap:13},
+  header:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:12},
+  headerText:{flexGrow:1,flexShrink:1,minWidth:160,gap:5},
+  eyebrow:{fontSize:12,fontWeight:"600",letterSpacing:0.35},
+  title:{fontSize:29,fontWeight:"700",letterSpacing:-0.5},
+  subtitle:{fontSize:14,lineHeight:21},
+  heading:{fontSize:18,fontWeight:"700",flexShrink:1},
+  card:{borderWidth:1,borderRadius:22,gap:12},
+  sectionHeader:{flexDirection:"row",alignItems:"center",gap:9},
+  sectionMark:{width:28,height:28,borderRadius:10,alignItems:"center",justifyContent:"center"},
+  actions:{flexDirection:"row",flexWrap:"wrap",gap:8},
+  full:{width:"100%",paddingVertical:4,lineHeight:21},
+  button:{minHeight:48,borderRadius:16,borderWidth:1,paddingHorizontal:12,paddingVertical:12,justifyContent:"center",alignItems:"center",overflow:"hidden"},
+  buttonNarrow:{flexBasis:"100%"},buttonWide:{flexBasis:"46%",flexGrow:1},
+  buttonLabel:{fontSize:14,fontWeight:"600",textAlign:"center",lineHeight:20},
+  refresh:{minHeight:48,borderRadius:17,borderWidth:1,justifyContent:"center",alignItems:"center",paddingHorizontal:13,paddingVertical:10},
+  statusPill:{minHeight:40,borderWidth:1,borderRadius:16,paddingHorizontal:10,paddingVertical:8,flexDirection:"row",alignItems:"center",gap:8},
+  dot:{width:8,height:8,borderRadius:4},statusLabel:{fontWeight:"600",fontSize:13,flex:1},separator:{height:StyleSheet.hairlineWidth},
+  themeRow:{flexDirection:"row",flexWrap:"wrap",gap:7},themeChip:{flexGrow:1,minHeight:44,borderWidth:1,borderRadius:15,paddingHorizontal:9,justifyContent:"center",alignItems:"center"},themeLabel:{fontSize:13,fontWeight:"600"},
+  quickNav:{borderWidth:1,borderRadius:21,padding:12,gap:9},navRow:{flexDirection:"row",flexWrap:"wrap",gap:7},navChip:{minHeight:44,borderRadius:15,borderWidth:1,paddingHorizontal:11,justifyContent:"center",alignItems:"center",flexGrow:1},
+  resultCard:{padding:14,borderWidth:1,borderRadius:20,gap:7},modalHeader:{padding:14,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:1},pickerRow:{borderRadius:18,borderWidth:1,padding:6},
 });
