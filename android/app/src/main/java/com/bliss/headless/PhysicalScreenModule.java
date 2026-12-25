@@ -1,0 +1,145 @@
+package com.bliss.headless;
+import android.Manifest;
+import android.app.Activity;
+import android.os.Build;
+import com.facebook.react.bridge.*;
+import org.json.JSONObject;
+import org.json.JSONArray;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+
+public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
+  private final ReactApplicationContext react;
+  private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final EngineClient client;
+  PhysicalScreenModule(ReactApplicationContext context) {
+    super(context);
+    react=context;
+    client=EngineClient.get(context);
+  }
+  @Override public String getName(){ return "PhysicalScreen"; }
+  @Override public void invalidate(){ worker.shutdownNow(); super.invalidate(); }
+  private Activity activity(){
+    Activity a=getReactApplicationContext().getCurrentActivity();
+    if(a==null || a.isFinishing() || !a.hasWindowFocus()) throw new IllegalStateException("No foreground activity");
+    return a;
+  }
+  private WritableMap state(){
+    WritableMap s=Arguments.createMap();
+    s.putBoolean("manager",client.isManagerInstalled());
+    s.putBoolean("binder",client.isBinderAlive());
+    s.putBoolean("authorized",client.hasPermission());
+    s.putBoolean("connected",client.isServiceConnected());
+    s.putBoolean("session",FoldableSessionService.getRunning()!=null);
+    s.putBoolean("core",ScreenCore.available());
+    return s;
+  }
+  @ReactMethod public void state(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("state",params,reply)); }
+  @ReactMethod public void openManager(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("openManager",params,reply)); }
+  @ReactMethod public void requestPermission(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("requestPermission",params,reply)); }
+  @ReactMethod public void requestSessionNotification(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("requestSessionNotification",params,reply)); }
+  @ReactMethod public void startSession(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("startSession",params,reply)); }
+  @ReactMethod public void stopSession(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("stopSession",params,reply)); }
+  @ReactMethod public void topology(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("topology",params,reply)); }
+  @ReactMethod public void autoIdle(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("autoIdle",params,reply)); }
+  @ReactMethod public void foldStates(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("foldStates",params,reply)); }
+  @ReactMethod public void setFold(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("setFold",params,reply)); }
+  @ReactMethod public void resetFold(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("resetFold",params,reply)); }
+  @ReactMethod public void apps(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("apps",params,reply)); }
+  @ReactMethod public void coverFullscreen(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("coverFullscreen",params,reply)); }
+  @ReactMethod public void coverAllowlist(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("coverAllowlist",params,reply)); }
+  @ReactMethod public void touchDevices(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchDevices",params,reply)); }
+  @ReactMethod public void touchStart(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchStart",params,reply)); }
+  @ReactMethod public void touchStop(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchStop",params,reply)); }
+  @ReactMethod public void touchStatus(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchStatus",params,reply)); }
+  @ReactMethod public void diagnostics(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("diagnostics",params,reply)); }
+  private void onMethod(String method, ReadableMap args, Promise reply) {
+    try {
+      switch(method) {
+        case "state": reply.resolve(state()); return;
+        case "openManager": reply.resolve(client.openShizukuManager()); return;
+        case "requestPermission": reply.resolve(client.requestPermission()); return;
+        case "requestSessionNotification":
+          if(Build.VERSION.SDK_INT>=33) activity().requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},120);
+          reply.resolve(null); return;
+        case "startSession":
+          if(ScreenCore.require(method,flags(),0,"",false,false)==ScreenCore.NOOP) { reply.resolve(null); return; }
+          FoldableSessionService.startFromVisibleActivity(activity()); reply.resolve(null); return;
+        case "stopSession":
+          FoldableSessionService session = FoldableSessionService.getRunning();
+          if(session!=null) session.stopSession();
+          reply.resolve(null); return;
+        case "topology": case "autoIdle": case "foldStates": case "setFold":
+        case "resetFold": case "apps": case "coverFullscreen": case "coverAllowlist":
+        case "touchDevices": case "touchStart": case "touchStop": case "touchStatus": case "diagnostics":
+
+          worker.execute(() -> {
+            try {
+              String raw = execute(method,args);
+              String value = method.equals("apps") && raw.trim().startsWith("[")
+                  ? new JSONObject().put("apps", new JSONArray(raw)).toString() : raw;
+              String error = value.trim().startsWith("{") ? new JSONObject(value).optString("error","") : "";
+              react.runOnUiQueueThread(() -> {
+                if(!error.isEmpty()) reply.reject("ENGINE_ERROR",error); else reply.resolve(value);
+              });
+            } catch(ScreenCore.PolicyException e) {
+              react.runOnUiQueueThread(() -> reply.reject(e.code,e.getMessage()));
+            } catch(IllegalArgumentException e) {
+              react.runOnUiQueueThread(() -> reply.reject("BAD_ARGUMENT","输入不符合屏幕操作规则"));
+            } catch(Exception e) {
+              react.runOnUiQueueThread(() -> reply.reject("ENGINE_ERROR","屏幕操作未完成"));
+            }
+          });
+          return;
+        default: reply.reject("UNSUPPORTED","Unsupported physical-screen operation");
+      }
+    } catch(ScreenCore.PolicyException e) { reply.reject(e.code,e.getMessage()); }
+      catch(Exception e) { reply.reject("UI_ACTION_ERROR","无法执行该操作"); }
+  }
+
+  private int flags() {
+    return (client.isServiceConnected()?ScreenCore.READY:0)
+         | (client.hasPermission()?ScreenCore.AUTHORIZED:0)
+         | (FoldableSessionService.getRunning()!=null?ScreenCore.SESSION:0);
+  }
+  private static <T> T need(ReadableMap args, String key, Class<T> type) {
+    Object value = args == null || !args.hasKey(key) || args.isNull(key) ? null : type == Boolean.class ? args.getBoolean(key) : type == Integer.class ? args.getInt(key) : args.getString(key);
+    if(!type.isInstance(value)) throw new IllegalArgumentException();
+    return type.cast(value);
+  }
+  private String execute(String method, ReadableMap args) {
+    int value=0;
+    String target="";
+    boolean x=false,y=false;
+    switch(method) {
+      case "autoIdle": case "coverFullscreen": value=need(args,"enabled",Boolean.class)?1:0; break;
+      case "setFold": value=need(args,"id",Integer.class); break;
+      case "touchStart":
+        value=need(args,"angle",Integer.class);
+        target=need(args,"path",String.class);
+        x=need(args,"mirrorX",Boolean.class);
+        y=need(args,"mirrorY",Boolean.class);
+        break;
+    }
+    if(method.equals("coverFullscreen")) target=need(args,"package",String.class);
+    if(method.equals("touchStop") && !ScreenCore.available()) return client.stopTouchRelay();
+    int approved=ScreenCore.require(method,flags(),value,target,x,y);
+    switch(method) {
+      case "topology": return client.screenTopology();
+      case "autoIdle": return client.setAutoIdleMode(approved==1);
+      case "foldStates": return client.foldStates();
+      case "setFold": return client.setFoldState(approved);
+      case "resetFold": return client.resetFoldState();
+      case "apps": return client.listApps();
+      case "coverFullscreen": return client.setCoverFullscreen(target,approved==1);
+      case "coverAllowlist": return client.allowAllAppsOnCover();
+      case "touchDevices": return client.touchDevices();
+      case "touchStart": return client.startTouchRelay(target,approved&511,
+            (approved&ScreenCore.MIRROR_X)!=0,(approved&ScreenCore.MIRROR_Y)!=0);
+      case "touchStop": return client.stopTouchRelay();
+      case "touchStatus": return client.touchStatus();
+      case "diagnostics": return client.logTail(approved);
+      default: throw new IllegalArgumentException();
+    }
+  }
+}
