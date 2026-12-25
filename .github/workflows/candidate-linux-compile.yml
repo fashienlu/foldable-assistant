@@ -1,0 +1,63 @@
+name: Candidate unsigned Android compile
+on:
+  push:
+    branches: ['frontend/v2.4.42']
+    paths: ['.github/workflows/candidate-linux-compile.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.event.before == '8b9903ef9c8fbbb7d2062d97649136c5a32c142f'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
+        with:
+          distribution: temurin
+          java-version: '17.0.18'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.24.0'
+      - name: Build prerequisites and synthetic tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global --ignore-scripts pnpm@11.24.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm exec tsc --noEmit
+          pnpm exec jest --runInBand --testTimeout 15000
+          sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' </dev/null
+          rustup toolchain install 1.85.1 --profile minimal
+          rustup target add --toolchain 1.85.1 aarch64-linux-android
+      - name: Build exact Rust and JNI sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          test -x "$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
+          cd rust
+          cargo +1.85.1 build --locked --release --target aarch64-linux-android
+          mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
+          "$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" -fPIC -shared -Wl,-z,max-page-size=16384 -Wl,-z,defs screen_jni.c target/aarch64-linux-android/release/libflip_screen_core.a -llog -ldl -lm -o ../android/app/src/main/jniLibs/arm64-v8a/libflip_screen_core.so
+      - name: Build and verify unsigned candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd android
+          bash gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 --console=plain
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$apk"
+          sha256sum "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" > /tmp/qa-badging
+          grep "^package: name='com.bliss.headless.rustpreview' versionCode='126' versionName='2.4.42'" /tmp/qa-badging
+          grep "native-code: 'arm64-v8a'" /tmp/qa-badging
+          unzip -l "$apk" | grep -F 'lib/arm64-v8a/libflip_screen_core.so'
+          unzip -l "$apk" | grep -F 'assets/index.android.bundle'
+          if "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"; then
+            echo 'Unexpected signature; not accepted'
+            exit 1
+          fi
+          echo 'Unsigned candidate verified; no artifacts retained or released.'
