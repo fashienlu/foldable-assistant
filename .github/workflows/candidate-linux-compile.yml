@@ -7,20 +7,28 @@ permissions:
   contents: read
 jobs:
   compile:
-    if: github.event.before == '8b9903ef9c8fbbb7d2062d97649136c5a32c142f'
+    if: github.event.before == 'fb13c6cb7abe7ab30d07ff8b4e6bf00bebb40973'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00
-        with:
-          distribution: temurin
-          java-version: '17.0.18'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24.24.0'
+      - name: Check official preinstalled runner toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version 2>&1 | grep -F '17.0.21'
+          javac -version 2>&1 | grep -F '17.0.21'
+          test "$(node --version)" = 'v22.23.5'
+          rustc --version | grep -F 'rustc 1.100.1 '
+          cargo --version | grep -F 'cargo 1.100.1 '
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Build prerequisites and synthetic tests
         shell: bash
         run: |
@@ -29,9 +37,8 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec tsc --noEmit
           pnpm exec jest --runInBand --testTimeout 15000
-          sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' </dev/null
-          rustup toolchain install 1.85.1 --profile minimal
-          rustup target add --toolchain 1.85.1 aarch64-linux-android
+          sdkmanager --install 'ndk;28.2.13676358' 'cmake;3.22.1' </dev/null
+          rustup target add aarch64-linux-android
       - name: Build exact Rust and JNI sources
         shell: bash
         run: |
@@ -39,7 +46,7 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
           test -x "$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
           cd rust
-          cargo +1.85.1 build --locked --release --target aarch64-linux-android
+          cargo build --locked --release --target aarch64-linux-android
           mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
           "$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" -fPIC -shared -Wl,-z,max-page-size=16384 -Wl,-z,defs screen_jni.c target/aarch64-linux-android/release/libflip_screen_core.a -llog -ldl -lm -o ../android/app/src/main/jniLibs/arm64-v8a/libflip_screen_core.so
       - name: Build and verify unsigned candidate
