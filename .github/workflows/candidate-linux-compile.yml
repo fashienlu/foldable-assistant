@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   compile:
-    if: github.event.before == 'fb13c6cb7abe7ab30d07ff8b4e6bf00bebb40973'
+    if: github.event.before == '58dafe6add40e128afd746703dc9f22f906ea59e'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -27,6 +27,17 @@ jobs:
           cargo --version | grep -F 'cargo 1.100.1 '
           test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
           test -x "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          test "$(realpath "$sdkmanager")" = "$(realpath "$ANDROID_HOME")/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --version
+          command -v rustup
+          command -v npm
+          command -v unzip
+          command -v sha256sum
+          test -f android/gradlew
+          test -f android/gradle/wrapper/gradle-wrapper.jar
+          grep -F 'distributionSha256Sum=2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb' android/gradle/wrapper/gradle-wrapper.properties
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
       - name: Build prerequisites and synthetic tests
@@ -37,7 +48,15 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           pnpm exec tsc --noEmit
           pnpm exec jest --runInBand --testTimeout 15000
-          sdkmanager --install 'ndk;28.2.13676358' 'cmake;3.22.1' </dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --install 'ndk;28.2.13676358' 'cmake;3.22.1' </dev/null
+          ndk_root="$ANDROID_HOME/ndk/28.2.13676358"
+          grep -F 'Pkg.Revision = 28.2.13676358' "$ndk_root/source.properties"
+          test -x "$ndk_root/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android29-clang"
+          test -x "$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          test -f node_modules/@react-native-community/cli/build/bin.js
+          echo "ANDROID_NDK_HOME=$ndk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk_root" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ndk_root" >> "$GITHUB_ENV"
           rustup target add aarch64-linux-android
       - name: Build exact Rust and JNI sources
         shell: bash
@@ -57,13 +76,14 @@ jobs:
           bash gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 --console=plain
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
           test -s "$apk"
+          unzip -tq "$apk"
           sha256sum "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" > /tmp/qa-badging
           grep "^package: name='com.bliss.headless.rustpreview' versionCode='126' versionName='2.4.42'" /tmp/qa-badging
           grep "native-code: 'arm64-v8a'" /tmp/qa-badging
           unzip -l "$apk" | grep -F 'lib/arm64-v8a/libflip_screen_core.so'
           unzip -l "$apk" | grep -F 'assets/index.android.bundle'
-          if "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$apk"; then
+          if "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$apk"; then
             echo 'Unexpected signature; not accepted'
             exit 1
           fi
