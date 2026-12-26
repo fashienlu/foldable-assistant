@@ -1,4 +1,4 @@
-import {colors, destinations, layout, Navigation, type Page} from "./Navigation";
+import {colors, destinations, layout, Navigation, navigationMetrics, type Page} from "./Navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -89,6 +89,16 @@ export default function App() {
     </SafeAreaProvider>
   );
 }
+// Apply the saved offset only when a tab mounts, never during a status refresh.
+function PageScroll({page, offsets, children, ...props}: React.ComponentProps<typeof ScrollView> & {
+  page: Page;
+  offsets: Partial<Record<Page, number>>;
+}) {
+  const initial = useRef({x: 0, y: offsets[page] ?? 0});
+  return <ScrollView {...props} contentOffset={initial.current} scrollEventThrottle={64}
+    onScroll={({nativeEvent}) => { offsets[page] = Math.max(0, nativeEvent.contentOffset.y); }}>{children}</ScrollView>;
+}
+
 function ScreenDashboard() {
   const scheme = useColorScheme();
   const { width, fontScale } = useWindowDimensions();
@@ -97,9 +107,8 @@ function ScreenDashboard() {
   const dark = themeMode === "dark" || (themeMode === "system" && scheme === "dark");
   const palette = dark ? colors.dark : colors.light;
   const [page, setPage] = useState<Page>("主页");
-  const size = Math.max(layout.target, Math.ceil(40 * fontScale + 8));
-
-  const cell = Math.max(layout.target, Math.min(112, Math.floor((width-40)/3)));
+  const offsets = useRef<Partial<Record<Page, number>>>({});
+  const {cell, stacked, size} = navigationMetrics(width, fontScale);
   const columns = width >= layout.columns && fontScale <= 1.2 && page !== "触控";
   useEffect(() => {
     if (page === "主页") return;
@@ -251,7 +260,7 @@ function ScreenDashboard() {
       ]);
   }
   const blocker = !state
-    ? "未能确认连接状态，请点「刷新状态」。"
+    ? "未能确认连接状态，请点右上角的刷新按钮。"
     : !state.core
     ? "屏幕核心未加载，新的控制操作无法执行。"
     : !state.manager
@@ -281,7 +290,7 @@ function ScreenDashboard() {
   const keyButton = (label: string, onPress: () => void, disabled = false, selected = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }}
       disabled={disabled} onPress={onPress} android_ripple={reduceMotion ? undefined : { color: palette.border, foreground: true }}
-      style={({ pressed }) => [styles.button, {paddingHorizontal:narrow?12:18},
+      style={({ pressed }) => [styles.button,
         { backgroundColor: disabled ? panel : selected ? palette.selected : palette.raised,
           borderColor: selected && !disabled ? palette.selected : pressed ? muted : palette.border, opacity: disabled ? 0.55 : 1 }] }>
       <Text style={[styles.buttonLabel, { color: selected && !disabled ? palette.onSelected : text }]}>{label}</Text>
@@ -312,18 +321,18 @@ function ScreenDashboard() {
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
       <View style={{flex:1}}>
-      <ScrollView key={page} style={{flex:1}} contentContainerStyle={[styles.frame, {
+      <PageScroll key={page} page={page} offsets={offsets.current} style={{flex:1}} contentContainerStyle={[styles.frame, {
         padding: narrow ? 12 : wide ? 22 : 16, paddingBottom:size+54, maxWidth:columns?1100:760 }]}>
         <View style={[styles.hero, { backgroundColor: panel, borderColor: palette.border }]}>
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Text style={[styles.eyebrow, { color: muted }]}>MIX FLIP 2 · 屏幕协同</Text>
-              <Text accessibilityRole="header" style={[styles.title, { color: text }]}>折叠屏助手</Text>
+              <Text style={[styles.eyebrow, { color: muted }]}>MIX FLIP 2</Text>
+              <Text accessibilityRole="header" style={[styles.title, { color: text, fontSize: width < 320 ? 21 : 26 }]}>折叠屏助手</Text>
               <Text style={[styles.subtitle, { color: muted }]}>{page === "主页" ? "会话与诊断" : page === "屏幕" ? "折叠状态与外屏应用" : "外屏触控与坐标映射"}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="刷新状态" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void refresh()}
               style={({ pressed }) => [styles.refresh, { backgroundColor: pressed ? palette.border : palette.raised, borderColor: palette.border }]}>
-              <Text style={[styles.buttonLabel, { color: text }]}>刷新状态</Text>
+              <Text accessible={false} allowFontScaling={false} style={[styles.actionIcon, {color:busy ? muted : text}]}>↻</Text>
             </Pressable>
           </View>
           <View style={[styles.statusPill, { backgroundColor: palette.raised, borderColor: palette.border }]}>
@@ -348,13 +357,6 @@ function ScreenDashboard() {
         {section(
           "折叠会话",
           <>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[styles.full, { color: text }]}
-            >
-              {title}
-              {busy ? " · 正在执行" : ""}
-            </Text>
             {hint(blocker)}
             {state?.session &&
               hint("当前已有折叠会话，可用「停止并还原」结束。")}
@@ -487,14 +489,14 @@ function ScreenDashboard() {
           </>
         )}
         </View>
-      </ScrollView>
-      <Navigation {...{page,palette,cell,size}} select={setPage} reduce={reduceMotion}/>
+      </PageScroll>
+      <Navigation {...{page,palette,cell,size,stacked}} select={setPage} reduce={reduceMotion}/>
       </View>
         <Modal visible={picker !== undefined} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => setPicker(undefined)}>
           <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
             <View style={[styles.modalHeader,{backgroundColor:panel,borderColor:palette.border}]}>
               <Text accessibilityRole="header" style={[styles.heading,{color:text,flex:1}]}>{picker && pickNames[picker.kind]}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={() => setPicker(undefined)} style={[styles.refresh,{backgroundColor:palette.raised,borderColor:palette.border}]}><Text style={[styles.buttonLabel,{color:text}]}>取消</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="取消" onPress={() => setPicker(undefined)} style={[styles.refresh,{backgroundColor:palette.raised,borderColor:palette.border}]}><Text accessible={false} allowFontScaling={false} style={[styles.actionIcon,{color:text}]}>×</Text></Pressable>
             </View>
             <FlatList data={picker?.items ?? []} keyExtractor={(item,index)=>String(item.id ?? item.path ?? item.package ?? item.pkg ?? index)+":"+index}
               contentContainerStyle={[styles.frame,{padding:narrow?12:18,maxWidth:wide?920:640}]}
@@ -508,26 +510,27 @@ function ScreenDashboard() {
 
 const styles = StyleSheet.create({
   frame:{alignSelf:"center",width:"100%",paddingBottom:28,gap:layout.gap},
-  hero:{borderWidth:1,borderRadius:26,padding:18,gap:13},
+  hero:{borderWidth:1,borderRadius:24,padding:14,gap:11},
   header:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:12},
-  headerText:{flexGrow:1,flexShrink:1,minWidth:160,gap:5},
+  headerText:{flex:1,minWidth:0,gap:4},
   eyebrow:{fontSize:12,fontWeight:"600",letterSpacing:0.35},
-  title:{fontSize:29,fontWeight:"700",letterSpacing:-0.5},
+  title:{fontWeight:"700",letterSpacing:-0.5},
   subtitle:{fontSize:14,lineHeight:21},
   heading:{fontSize:18,fontWeight:"700",flexShrink:1},
   card:{borderWidth:1,borderRadius:22,gap:12},
   sectionHeader:{flexDirection:"row",alignItems:"center",gap:9},
   grid:{flexDirection:"row",justifyContent:"space-between",alignItems:"flex-start"},
   stack:{gap:layout.gap},
-  mirror:{width:"100%",minHeight:layout.target,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  mirror:{flexWrap:"wrap",width:"100%",minHeight:layout.target,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
   actions:{flexDirection:"row",flexWrap:"wrap",gap:8},
   full:{width:"100%",paddingVertical:4,lineHeight:21},
-  button:{minWidth:layout.target,maxWidth:"100%",minHeight:layout.target,borderRadius:16,borderWidth:1,paddingHorizontal:12,paddingVertical:12,justifyContent:"center",alignItems:"center",overflow:"hidden"},
+  button:{minWidth:layout.target,maxWidth:"100%",minHeight:layout.target,borderRadius:16,borderWidth:1,paddingHorizontal:11,paddingVertical:10,justifyContent:"center",alignItems:"center",overflow:"hidden"},
   buttonLabel:{fontSize:14,fontWeight:"600",textAlign:"center",lineHeight:20},
-  refresh:{minHeight:48,borderRadius:17,borderWidth:1,justifyContent:"center",alignItems:"center",paddingHorizontal:13,paddingVertical:10},
+  refresh:{width:layout.target,height:layout.target,borderRadius:24,borderWidth:1,justifyContent:"center",alignItems:"center"},
+  actionIcon:{fontSize:27,lineHeight:32,textAlign:"center",includeFontPadding:false},
   statusPill:{minHeight:40,borderWidth:1,borderRadius:16,paddingHorizontal:10,paddingVertical:8,flexDirection:"row",alignItems:"center",gap:8},
   dot:{width:8,height:8,borderRadius:4},statusLabel:{fontWeight:"600",fontSize:13,flex:1},separator:{height:StyleSheet.hairlineWidth},
-  themeRow:{flexDirection:"row",flexWrap:"wrap",gap:7},themeChip:{minHeight:layout.target,borderWidth:1,borderRadius:15,paddingHorizontal:9,justifyContent:"center",alignItems:"center"},themeLabel:{fontSize:13,fontWeight:"600"},
+  themeRow:{flexDirection:"row",flexWrap:"wrap",gap:7},themeChip:{minWidth:layout.target,maxWidth:"100%",minHeight:layout.target,borderWidth:1,borderRadius:15,paddingHorizontal:9,justifyContent:"center",alignItems:"center"},themeLabel:{fontSize:13,fontWeight:"600"},
   resultCard:{padding:14,borderWidth:1,borderRadius:20,gap:7},modalHeader:{padding:14,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:1},pickerRow:{borderRadius:18,borderWidth:1,padding:6},
 });
 

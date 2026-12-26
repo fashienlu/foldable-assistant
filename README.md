@@ -4,11 +4,13 @@ Independent Android application for physical foldable-screen operation. This rep
 
 ## Baseline and maintenance state
 
+Version 2.4.47 (131) passed a same-signature upgrade and portrait and landscape UI checks on a private device. See the [change log](docs/CHANGELOG.md) for test scope.
+
 - Package `com.bliss.headless.rustpreview`; verified installed baseline 2.4.39 (version code 123). 2.4.40 and 2.4.41 (code 125) were later local candidates, not confirmed installed. Version 2.4.42 (code 126), based on the maintained 2.4.41 source, was installed as a same-signature in-place upgrade on 2026-12-25 at 14:55 (UTC+08:00). Its frontend passed the explicitly authorized real-device checks. The later 2.4.46 (version code 130) was installed and frontend-checked on a private test device on 2026-12-26. Its primary tabs stay at the bottom; selected controls use Windows blue with white foreground and other surfaces remain grayscale. Physical folding, outer-screen touch, physical-screen-service behavior and frame rate remain unverified. No public APK release was made.
 - React Native 0.89 / React 19.3 / TypeScript native UI, Android Java native module and Rust screen-policy core. Existing Shizuku interaction and screen permissions are retained; no WebView.
 - This repository deliberately starts as a new history. Prior third-party credits remain in LICENSE and NOTICE. No APK, signing key, user/device settings, private network configurations, compiled Rust core, or local caches are committed.
 
-Current design: [frontend design specification](docs/FRONTEND-DESIGN.md), [2.4.46 navigation and palette](docs/COLORS.md).
+Current design: [frontend design specification](docs/FRONTEND-DESIGN.md), [2.4.47 navigation and palette](docs/COLORS.md).
 
 ## Build (Windows PowerShell)
 

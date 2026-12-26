@@ -1,3 +1,12 @@
+# 2.4.47 — adaptive phone controls and per-tab scrolling
+
+2026-12-27 (UTC+08:00)
+
+- Keep all three primary tabs at the bottom. Stack each icon above its label when width or font scale requires it. Restore the scroll position independently on each tab.
+- Use compact refresh and close icons with accessible names and 48 dp targets. Keep screen control actions explicit.
+- TypeScript and nine Jest checks passed. A same-signature upgrade from 130 preserved the install timestamp, permission records and native screen library. Verified the app entry, three tabs, light and dark modes, system appearance and scroll restoration on an independent Android display in portrait and landscape.
+- The device remained open. Physical folding, outer-screen input, privileged session behavior and FPS were not tested. No public APK is included.
+
 # 2.4.46 — fixed bottom navigation and selection palette
 
 Date: 2026-12-26 (UTC+08:00).

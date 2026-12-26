@@ -13,30 +13,42 @@ export const colors = {
     bg:"#000000", panel:"#141414", raised:"#242424", border:"#414141",
     text:"#FAFAFA", muted:"#C8C8C8", secondary:"#999999", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#8BDDBD", warning:"#FFD084",
-    glass:"rgba(24,24,24,0.91)", edge:"rgba(255,255,255,0.38)",
+    glass:"rgba(24,24,24,0.88)", edge:"rgba(255,255,255,0.38)",
   },
   light: {
     bg:"#F5F5F5", panel:"#FFFFFF", raised:"#EEEEEE", border:"#D6D6D6",
     text:"#171717", muted:"#505050", secondary:"#656565", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#106349", warning:"#794600",
-    glass:"rgba(250,250,250,0.91)", edge:"rgba(0,0,0,0.17)",
+    glass:"rgba(250,250,250,0.88)", edge:"rgba(0,0,0,0.17)",
   },
 };
 export const layout = {columns:840, gap:14, target:48, inset:12, rim:6};
 
-export function Navigation({page, select, palette, reduce, cell, size}: {
+// Phone navigation retains its position and labels at every width.
+export function navigationMetrics(width: number, fontScale: number) {
+  const frame = 2 * (layout.inset + layout.rim + 1);
+  const cell = Math.max(layout.target, Math.min(112, Math.floor((width - frame) / tabs.length)));
+  const stacked = cell < 80 || fontScale > 1.2;
+  const lines = 30 * fontScale > cell - 4 ? 2 : 1;
+  const size = stacked ? Math.max(layout.target, Math.ceil(34 + 22 * fontScale * lines)) : layout.target;
+  return {cell, stacked, size};
+}
+
+export function Navigation({page, select, palette, reduce, cell, size, stacked}: {
   page:Page; select:(p:Page)=>void; palette:typeof colors.dark;
-  reduce:boolean; cell:number; size:number;
+  reduce:boolean; stacked:boolean; cell:number; size:number;
 }) {
   const offset = tabs.indexOf(page) * cell;
-  const position = useRef(new Animated.Value(offset)).current;
+  const value = useRef<Animated.Value | null>(null);
+  if (!value.current) value.current = new Animated.Value(offset);
+  const position = value.current;
   useEffect(() => {
     if (reduce) { position.setValue(offset); return; }
-    const motion = Animated.timing(position, {toValue:offset, duration:220, useNativeDriver:true});
+    const motion = Animated.timing(position, {toValue:offset, duration:220, useNativeDriver:true, isInteraction:false});
     motion.start();
     return () => motion.stop();
   }, [position, offset, reduce]);
-  const radius = size/2;
+  const radius = Math.min(size, cell)/2;
   return <View accessibilityRole="tablist" style={[s.shell, s.bottom,
     {borderRadius:radius+layout.rim, backgroundColor:palette.glass, borderColor:palette.edge}]}>
     <Animated.View pointerEvents="none" style={{position:"absolute", top:layout.rim, left:layout.rim,
@@ -44,8 +56,8 @@ export function Navigation({page, select, palette, reduce, cell, size}: {
       transform:[{translateX:position}]}}/>
     {tabs.map(label => <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
       accessibilityState={{selected:label===page}} onPress={()=>select(label)}
-      style={({pressed})=>[s.item,{width:cell,height:size,opacity:pressed && page!==label?0.85:1}]}>
-      {cell >= 80 && size <= 56 && <TabIcon label={label} color={page===label?palette.onSelected:palette.muted}/>}
+      style={({pressed})=>[s.item, stacked && s.stacked,{width:cell,height:size,opacity:pressed && page!==label?0.85:1}]}>
+      <TabIcon label={label} color={page===label?palette.onSelected:palette.muted}/>
       <Text style={{fontSize:15,fontWeight:page===label?"800":"500",color:page===label?palette.onSelected:palette.muted}}>{label}</Text>
     </Pressable>)}
   </View>;
@@ -68,5 +80,6 @@ const s = StyleSheet.create({
   shell:{padding:layout.rim,borderWidth:1, elevation:4,shadowColor:"#000000",shadowOpacity:0.15,shadowRadius:14,shadowOffset:{width:0,height:5}},
   bottom:{position:"absolute",bottom:layout.inset,alignSelf:"center",flexDirection:"row"},
 
+  stacked:{flexDirection:"column",gap:2},
   item:{flexDirection:"row",gap:6,justifyContent:"center",alignItems:"center"},
 });
