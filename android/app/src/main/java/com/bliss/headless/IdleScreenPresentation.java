@@ -218,7 +218,7 @@ final class IdleScreenPresentation {
             card.setTextSize(26);
             card.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             card.setPadding(48, 48, 48, 48);
-            card.setBackgroundColor(Color.rgb(24, 43, 73));
+            card.setBackgroundColor(Color.rgb(40, 40, 40));
             card.setText("Headless 外屏 Presentation 测试\n"
                     + "物理端口 " + physicalPort + " · Display " + getDisplay().getDisplayId()
                     + "\n点击此卡片验证触控");

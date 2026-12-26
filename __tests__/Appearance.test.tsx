@@ -30,3 +30,56 @@ test("restores saved display mode and persists explicit changes without privileg
   expect(touchStart).not.toHaveBeenCalled();
   await act(async () => tree!.unmount());
 });
+
+test("only selected controls and the moving pill use blue in either appearance", async () => {
+  const {StyleSheet} = require("react-native");
+  const {colors} = require("../Navigation");
+  const App = require("../App").default;
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {tree = ReactTestRenderer.create(<App />);});
+  const tap = async (name:string) => {
+    const node = tree.root.findAll(n => n.props.accessibilityLabel === name && typeof n.props.onPress === "function")[0];
+    await act(async () => node.props.onPress());
+  };
+  for (const [mode, label, blue] of [["light","浅色","#007AFF"],["dark","深色","#0A84FF"]]) {
+    await tap(label);
+    const p = colors[mode];
+    expect(p.selected).toBe(blue);
+    expect(p.onSelected).toBe("#000000");
+    const linear = [1,3,5].map(i => parseInt(blue.slice(i,i+2),16)/255)
+      .map(c => c<=0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4);
+    const ratio = 1+(0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2])/0.05;
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+    const audit = (expected?:string) => {
+      const fills:string[] = [];
+      function visit(node:any) {
+        if (!node || typeof node==="string") return;
+        const props=node.props;
+        const style=StyleSheet.flatten(props.style) || {};
+        for (const k of ["backgroundColor","borderColor","shadowColor","color","thumbColor"]) {
+          const c=style[k] ?? props[k];
+          if(!c || c===p.success || c===p.warning) continue;
+          if(c===blue) {
+            const pill=props.pointerEvents==="none" && style.position==="absolute" && style.transform;
+            expect(Boolean(pill || (props.accessibilityState?.selected && !props.accessibilityState.disabled))).toBe(true);
+            if(k==="backgroundColor") fills.push(pill?"pill":props.accessibilityLabel);
+          } else {
+            expect(c).toMatch(/^(?:#([0-9a-f]{2})\1\1|rgba\((\d+),\2,\2,[.\d]+\))$/i);
+          }
+        }
+        node.children?.forEach(visit);
+      }
+      visit(tree.toJSON());
+      expect(fills.sort()).toEqual((expected ? ["pill",expected] : ["pill"]).sort());
+    };
+    audit(label);
+    await tap("屏幕");
+    audit();
+    await tap("触控");
+    audit(mode==="light" ? "0°" : "90°");
+    await tap(mode==="light" ? "90°" : "0°");
+    audit(mode==="light" ? "90°" : "0°");
+    await tap("主页");
+  }
+  await act(async () => tree.unmount());
+});

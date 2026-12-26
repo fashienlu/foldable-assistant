@@ -1,12 +1,12 @@
 <resources>
 <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-    <item name="colorAccent">#88485C</item>
-    <item name="android:windowBackground">#F4F3F1</item>
-    <item name="android:statusBarColor">#F4F3F1</item>
-    <item name="android:navigationBarColor">#F4F3F1</item>
+    <item name="colorAccent">#505050</item>
+    <item name="android:windowBackground">#F5F5F5</item>
+    <item name="android:statusBarColor">#F5F5F5</item>
+    <item name="android:navigationBarColor">#F5F5F5</item>
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar">true</item>
   </style>
-<color name="primary">#45655B</color>
+<color name="primary">#808080</color>
 <string name="outer_display_mirror">外屏协同</string>
 </resources>
