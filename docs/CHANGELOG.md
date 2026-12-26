@@ -1,3 +1,11 @@
+# 2.4.46 — fixed bottom navigation and selection palette
+
+Date: 2026-12-26 (UTC+08:00).
+
+- Primary navigation remains at the bottom across screen sizes; the three tabs are 主页, 屏幕, 触控. Wider layouts may use two content columns while retaining the same navigation identity.
+- Windows blue `#0078D4` is reserved for selection; selected labels and icons are white, with grayscale ordinary surfaces and separate semantic status colors. See [current design specification](FRONTEND-DESIGN.md) and [palette](COLORS.md).
+- Same-signature in-place installation and frontend verification on a private test device completed; existing application data, permissions and core implementation were retained. This does not establish physical folding, external touch relay, physical service activation, or measured frame rate. No public APK release.
+
 # 2.4.42 — native frontend redesign and acceptance
 
 Date: 2026-12-25 (UTC+08:00).
