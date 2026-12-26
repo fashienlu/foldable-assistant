@@ -45,11 +45,11 @@ test("only selected controls and the moving pill use blue in either appearance",
     await tap(label);
     const p = colors[mode];
     expect(p.selected).toBe(blue);
-    expect(p.onSelected).toBe("#000000");
+    expect(p.onSelected).toBe("#FFFFFF");
     const linear = [1,3,5].map(i => parseInt(blue.slice(i,i+2),16)/255)
       .map(c => c<=0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4);
-    const ratio = 1+(0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2])/0.05;
-    expect(ratio).toBeCloseTo(4.63728, 5);
+    const ratio = 1.05/(0.05+0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2]);
+    expect(ratio).toBeCloseTo(4.52852, 5);
     expect(ratio).toBeGreaterThanOrEqual(4.5);
     const audit = (expected?:string) => {
       const fills:string[] = [];

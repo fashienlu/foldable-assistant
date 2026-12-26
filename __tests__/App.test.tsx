@@ -188,7 +188,9 @@ test("registered Android entry uses one adaptive navigation and returns home", a
       dimensions.mockReturnValue({width, height:800, scale:1, fontScale:1});
       await act(async () => { tree = ReactTestRenderer.create(<Root />); });
       const nav = tree!.root.findByType(require("../Navigation").Navigation);
-      expect(nav.props.side).toBe(width >= 720);
+      const bar = nav.findAll(n => n.props.accessibilityRole === "tablist")[0];
+      expect(rn.StyleSheet.flatten(bar.props.style)).toMatchObject({position:"absolute",bottom:12,flexDirection:"row"});
+      expect(nav.props.cell).toBeGreaterThanOrEqual(48);
       await navigate(tree!, "触控");
       expect(nav.props.page).toBe("触控");
       const handler = listener.mock.calls.filter(([event]) => event === "hardwareBackPress").pop()![1];

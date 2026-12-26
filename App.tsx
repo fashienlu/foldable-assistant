@@ -91,16 +91,16 @@ export default function App() {
 }
 function ScreenDashboard() {
   const scheme = useColorScheme();
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
   const [reduceMotion, setReduceMotion] = useState(true);
   const dark = themeMode === "dark" || (themeMode === "system" && scheme === "dark");
   const palette = dark ? colors.dark : colors.light;
   const [page, setPage] = useState<Page>("主页");
   const size = Math.max(layout.target, Math.ceil(40 * fontScale + 8));
-  const side = width >= layout.rail && height >= 3 * size + 64;
-  const cell = side ? (width >= layout.columns ? 156 : 108) : Math.min(124, Math.floor((width-40)/3));
-  const columns = side && width >= layout.columns && fontScale <= 1.2 && page !== "触控";
+
+  const cell = Math.max(layout.target, Math.min(112, Math.floor((width-40)/3)));
+  const columns = width >= layout.columns && fontScale <= 1.2 && page !== "触控";
   useEffect(() => {
     if (page === "主页") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -311,9 +311,9 @@ function ScreenDashboard() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
-      <View style={{flex:1,flexDirection:side?"row-reverse":"column"}}>
+      <View style={{flex:1}}>
       <ScrollView key={page} style={{flex:1}} contentContainerStyle={[styles.frame, {
-        padding: narrow ? 12 : wide ? 22 : 16, paddingBottom:side?28:size+54, maxWidth:columns?1100:760 }]}>
+        padding: narrow ? 12 : wide ? 22 : 16, paddingBottom:size+54, maxWidth:columns?1100:760 }]}>
         <View style={[styles.hero, { backgroundColor: panel, borderColor: palette.border }]}>
           <View style={styles.header}>
             <View style={styles.headerText}>
@@ -488,7 +488,7 @@ function ScreenDashboard() {
         )}
         </View>
       </ScrollView>
-      <Navigation key={String(side)} {...{page,side,palette,cell,size}} select={setPage} reduce={reduceMotion}/>
+      <Navigation {...{page,palette,cell,size}} select={setPage} reduce={reduceMotion}/>
       </View>
         <Modal visible={picker !== undefined} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => setPicker(undefined)}>
           <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
