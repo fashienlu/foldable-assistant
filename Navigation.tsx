@@ -11,13 +11,13 @@ export const destinations = {
 export const colors = {
   dark: {
     bg:"#000000", panel:"#141414", raised:"#242424", border:"#414141",
-    text:"#FAFAFA", muted:"#C8C8C8", secondary:"#999999", selected:"#0A84FF",
+    text:"#FAFAFA", muted:"#C8C8C8", secondary:"#999999", selected:"#0078D4",
     onSelected:"#000000", success:"#8BDDBD", warning:"#FFD084",
     glass:"rgba(24,24,24,0.91)", edge:"rgba(255,255,255,0.38)",
   },
   light: {
     bg:"#F5F5F5", panel:"#FFFFFF", raised:"#EEEEEE", border:"#D6D6D6",
-    text:"#171717", muted:"#505050", secondary:"#656565", selected:"#007AFF",
+    text:"#171717", muted:"#505050", secondary:"#656565", selected:"#0078D4",
     onSelected:"#000000", success:"#106349", warning:"#794600",
     glass:"rgba(250,250,250,0.91)", edge:"rgba(0,0,0,0.17)",
   },

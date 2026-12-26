@@ -41,7 +41,7 @@ test("only selected controls and the moving pill use blue in either appearance",
     const node = tree.root.findAll(n => n.props.accessibilityLabel === name && typeof n.props.onPress === "function")[0];
     await act(async () => node.props.onPress());
   };
-  for (const [mode, label, blue] of [["light","浅色","#007AFF"],["dark","深色","#0A84FF"]]) {
+  for (const [mode, label, blue] of [["light","浅色","#0078D4"],["dark","深色","#0078D4"]]) {
     await tap(label);
     const p = colors[mode];
     expect(p.selected).toBe(blue);
@@ -49,6 +49,7 @@ test("only selected controls and the moving pill use blue in either appearance",
     const linear = [1,3,5].map(i => parseInt(blue.slice(i,i+2),16)/255)
       .map(c => c<=0.04045 ? c/12.92 : ((c+0.055)/1.055)**2.4);
     const ratio = 1+(0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2])/0.05;
+    expect(ratio).toBeCloseTo(4.63728, 5);
     expect(ratio).toBeGreaterThanOrEqual(4.5);
     const audit = (expected?:string) => {
       const fills:string[] = [];
