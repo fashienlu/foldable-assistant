@@ -10,7 +10,12 @@ Version 2.4.47 (131) passed a same-signature upgrade and portrait and landscape 
 - React Native 0.89 / React 19.3 / TypeScript native UI, Android Java native module and Rust screen-policy core. Existing Shizuku interaction and screen permissions are retained; no WebView.
 - This repository deliberately starts as a new history. Prior third-party credits remain in LICENSE and NOTICE. No APK, signing key, user/device settings, private network configurations, compiled Rust core, or local caches are committed.
 
-Current design: [frontend design specification](docs/FRONTEND-DESIGN.md), [2.4.47 navigation and palette](docs/COLORS.md).
+## 现行规范（独立交付）
+
+- [功能规范 FUNCTIONAL-REQUIREMENTS.md](docs/FUNCTIONAL-REQUIREMENTS.md)：独立功能合同，包含产品范围、系统能力及可测试的交付结果，不依赖前端设计。
+- [前端设计规范 FRONTEND-DESIGN.md](docs/FRONTEND-DESIGN.md)：只规定视觉与交互形式，不增加或删减功能需求。
+
+其他文件用于工程构建、历史基线和已发生的测试记录；不另设现行产品规范。安全、授权边界及真实验收继续有效。
 
 ## Build (Windows PowerShell)
 
