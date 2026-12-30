@@ -232,11 +232,20 @@ final class DisplayEngine {
         }
     }
 
+    void checkTaskReturn() { synchronized (lock) { returnBorrowedTasksLocked(); } }
+
     void releaseAll() {
-        resetIdlePresentationPosture();
-        synchronized (lock) {
-            if (touchRelay != null) touchRelay.stop();
-            releaseLocked();
+        Thread watcher = physicalPostureWatcher;
+        physicalPostureWatcher = null;
+        if (watcher != null) watcher.interrupt();
+        autoIdleMode = false;
+        try {
+            resetIdlePresentationPosture();
+        } finally {
+            synchronized (lock) {
+                try { if (touchRelay != null) touchRelay.stop(); }
+                finally { releaseLocked(); }
+            }
         }
     }
 
@@ -757,8 +766,9 @@ final class DisplayEngine {
      */
     private void startPhysicalPostureWatcher() {
         Thread watcher = new Thread(() -> {
-            while (!Thread.currentThread().isInterrupted()) {
+            while (physicalPostureWatcher == Thread.currentThread()) {
                 String current = FoldStateController.physicalBaseStateName();
+                if (physicalPostureWatcher != Thread.currentThread()) return;
                 if (current != null && !current.isEmpty()) {
                     String previous = physicalPosture;
                     if (previous.isEmpty()) {

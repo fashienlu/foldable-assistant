@@ -5,7 +5,10 @@ import android.os.Binder;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
-import android.os.SystemClock;
+import android.os.IBinder;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import android.util.Log;
 
 /**
@@ -17,9 +20,14 @@ import android.util.Log;
  */
 public class DisplayService extends Binder {
     private static final String TAG = "HeadlessDisplay";
-    private static volatile DisplayEngine engine;
-    private static volatile int uiUid=-1;
-    private static int contextOwnerUid(){return uiUid;}
+    private DisplayEngine engine;
+    private final ShellLease<IBinder> lease = new ShellLease<>();
+    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+
+    private final IBinder.DeathRecipient lost = () -> terminate(false);
+    private Context appContext;
+    private int uiUid=-1;
+    private int contextOwnerUid(){return uiUid;}
 
 
     /** No-arg constructor used by Shizuku releases that do not pass a Context. */
@@ -30,13 +38,11 @@ public class DisplayService extends Binder {
     /** Context constructor used by Shizuku 13+ (the app's Application object). */
     public DisplayService(Context context) {
         super();
+        timer.schedule(() -> terminate(true), ShellLease.ATTACH_MS, TimeUnit.MILLISECONDS);
         install(context);
     }
 
-    private static synchronized void install(Context context) {
-        if (engine != null) {
-            return;
-        }
+    private void install(Context context) {
         Context resolved = context;
         if (resolved == null) {
             try {
@@ -47,7 +53,7 @@ public class DisplayService extends Binder {
             }
         }
         try {
-            engine = new DisplayEngine(resolved);
+            appContext = resolved;
             if(resolved!=null){
                 try {uiUid=resolved.getPackageManager().getPackageUid(BuildConfig.APPLICATION_ID,0);}
                 catch(android.content.pm.PackageManager.NameNotFoundException unavailable){uiUid=-1;}
@@ -57,13 +63,56 @@ public class DisplayService extends Binder {
         }
     }
 
+    // Never select a PID by name. Only this dedicated UserService exits.
+    private synchronized void terminate(boolean onlyIfUnclaimed) {
+        if (!lease.close(onlyIfUnclaimed)) return;
+        try {
+            if (engine != null) engine.releaseAll();
+        } catch (Throwable error) {
+            Log.w(TAG, "shell cleanup failed", error);
+        } finally {
+            engine = null;
+            timer.schedule(() -> {
+                int uid = android.os.Process.myUid();
+                if (uid == 2000 || uid == 0) System.exit(0);
+            }, 200, TimeUnit.MILLISECONDS);
+            timer.shutdown();
+        }
+    }
+
+    private boolean attach(IBinder owner, IBinder manager) {
+        return appContext != null && lease.attach(owner, manager,
+                token -> token.linkToDeath(lost, 0), () -> terminate(false));
+    }
+
     @Override
-    protected boolean onTransact(int code, Parcel data, Parcel reply, int flags)
+    protected synchronized boolean onTransact(int code, Parcel data, Parcel reply, int flags)
             throws RemoteException {
+        int caller = Binder.getCallingUid();
+        if (code == Protocol.SHIZUKU_DESTROY) {
+            if (caller != 2000 && caller != 0) return false;
+            terminate(false);
+            if (reply != null) reply.writeNoException();
+            return true;
+        }
+        if (code == Protocol.CMD_ATTACH_OWNER) {
+            if (caller != uiUid || reply == null) return false;
+            reply.writeInt(attach(data.readStrongBinder(), data.readStrongBinder()) ? 1 : 0);
+            return true;
+        }
         if (!Protocol.isHandledTransaction(code)) {
             return super.onTransact(code, data, reply, flags);
         }
         try {
+            if (!lease.active() || caller != uiUid || reply == null) return false;
+            if (code == Protocol.CMD_SHUTDOWN) {
+                if (!lease.owns(data.readStrongBinder())) return false;
+                if (engine != null) engine.checkTaskReturn();
+                terminate(false);
+                reply.writeString(Jsons.ok("shutdown requested"));
+                return true;
+            }
+            if (engine == null) engine = new DisplayEngine(appContext);
             handle(code, data, reply);
         } catch (Throwable e) {
             Log.e(TAG, "command " + code + " failed", e);
@@ -104,15 +153,6 @@ public class DisplayService extends Binder {
 
     private void handle(int code, Parcel data, Parcel reply) {
         DisplayEngine local = engine;
-        if (local == null && code != Protocol.CMD_SHUTDOWN) {
-            install(null);
-            local = engine;
-        }
-        if (local == null && code != Protocol.CMD_SHUTDOWN) {
-            reply.writeString(Jsons.error("engine unavailable"));
-            return;
-        }
-
         switch (code) {
             case Protocol.CMD_COVER_MIRROR_OPEN:
             case Protocol.CMD_COVER_MIRROR_TOUCH:
@@ -185,17 +225,6 @@ public class DisplayService extends Binder {
             }
             case Protocol.CMD_IDLE_DIRECT: {
                 String action=data.readString(); String args=data.readString(); reply.writeString("STATUS".equals(action) ? local.idleDirect(action,args) : Jsons.error("Only screen status is available"));
-                return;
-            }
-            case Protocol.CMD_SHUTDOWN: {
-                if (local != null) {
-                    local.releaseAll();
-                }
-                reply.writeString(Jsons.ok("shutdown requested"));
-                new Thread(() -> {
-                    SystemClock.sleep(200);
-                    System.exit(0);
-                }, "headless-exit").start();
                 return;
             }
             case Protocol.CMD_STATUS: {

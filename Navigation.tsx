@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from "react";
-import {Animated, Pressable, StyleSheet, Text, View} from "react-native";
+import {Animated, Easing, Pressable, StyleSheet, Text, View} from "react-native";
 
 export const tabs = ["主页", "屏幕", "触控"] as const;
 export type Page = typeof tabs[number];
@@ -42,24 +42,38 @@ export function Navigation({page, select, palette, reduce, cell, size, stacked}:
   const value = useRef<Animated.Value | null>(null);
   if (!value.current) value.current = new Animated.Value(offset);
   const position = value.current;
+  const inverse = React.useMemo(() => Animated.multiply(position, -1), [position]);
+  const lastCell = useRef(cell);
   useEffect(() => {
-    if (reduce) { position.setValue(offset); return; }
-    const motion = Animated.timing(position, {toValue:offset, duration:220, useNativeDriver:true, isInteraction:false});
+    const resized = lastCell.current !== cell;
+    lastCell.current = cell;
+    if (reduce || resized) { position.setValue(offset); return; }
+    const motion = Animated.timing(position, {toValue:offset, duration:220, easing:Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver:true, isInteraction:false});
     motion.start();
     return () => motion.stop();
-  }, [position, offset, reduce]);
+  }, [position, offset, reduce, cell]);
   const radius = Math.min(size, cell)/2;
+  const item = [s.item, stacked && s.stacked, {width:cell, height:size}];
+  const labelFor = (label:Page, color:string) => <>
+    <TabIcon label={label} color={color}/>
+    <Text style={{fontSize:15,fontWeight:"600",color,textAlign:"center"}}>{label}</Text>
+  </>;
   return <View accessibilityRole="tablist" style={[s.shell, s.bottom,
     {borderRadius:radius+layout.rim, backgroundColor:palette.glass, borderColor:palette.edge}]}>
-    <Animated.View pointerEvents="none" style={{position:"absolute", top:layout.rim, left:layout.rim,
-      width:cell, height:size, borderRadius:radius, backgroundColor:palette.selected,
-      transform:[{translateX:position}]}}/>
     {tabs.map(label => <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
       accessibilityState={{selected:label===page}} onPress={()=>select(label)}
-      style={({pressed})=>[s.item, stacked && s.stacked,{width:cell,height:size,opacity:pressed && page!==label?0.85:1}]}>
-      <TabIcon label={label} color={page===label?palette.onSelected:palette.muted}/>
-      <Text style={{fontSize:15,fontWeight:page===label?"800":"500",color:page===label?palette.onSelected:palette.muted}}>{label}</Text>
+      style={({pressed})=>[...item, {opacity:pressed?0.75:1}]}>
+      {labelFor(label, palette.muted)}
     </Pressable>)}
+    {/* The inverse translation keeps white glyphs stationary inside the moving clip. */}
+    <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden style={{position:"absolute", top:layout.rim, left:layout.rim,
+      overflow:"hidden",width:cell, height:size, borderRadius:radius, backgroundColor:palette.selected,
+      transform:[{translateX:position}]}}>
+      <Animated.View style={{width:cell*tabs.length, flexDirection:"row", transform:[{translateX:inverse}]}}>
+        {tabs.map(label => <View style={item} key={label}>{labelFor(label,palette.onSelected)}</View>)}
+      </Animated.View>
+    </Animated.View>
   </View>;
 }
 function TabIcon({label,color}:{label:Page;color:string}) {

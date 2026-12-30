@@ -206,7 +206,7 @@ test("registered Android entry uses one adaptive navigation and returns home", a
       dimensions.mockReturnValue({width:240, height:600, scale:1, fontScale:1.5});
       await act(async () => tree!.update(<Root />));
       expect(nav.props.stacked).toBe(true);
-      expect(nav.findAll(n => typeof n.type === "function" && n.type.name === "TabIcon")).toHaveLength(3);
+      expect(nav.findAll(n => typeof n.type === "function" && n.type.name === "TabIcon")).toHaveLength(6);
       expect(nav.props.page).toBe("触控");
       const handler = listener.mock.calls.filter(([event]) => event === "hardwareBackPress").pop()![1];
       await act(async () => { expect((handler as () => boolean)()).toBe(true); });
@@ -257,5 +257,147 @@ test("capsule moves on native driver and honors reduced motion", async () => {
   } finally {
     if (tree) await act(async () => tree.unmount());
     timing.mockRestore();
+  }
+});
+test("moving highlight is decorative and never duplicates navigation targets", async () => {
+  const {Navigation, colors} = require("../Navigation");
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  const show = (page: string, cell: number) =>
+    <Navigation page={page} select={jest.fn()} cell={cell} size={68} stacked palette={colors.light} reduce/>;
+  await act(async () => { tree = ReactTestRenderer.create(show("主页", 67)); });
+  for (const page of ["触控", "主页", "屏幕"]) {
+    await act(async () => tree.update(show(page, page === "屏幕" ? 106 : 67)));
+    const host = tree.toJSON() as ReactTestRenderer.ReactTestRendererJSON;
+    const nodes = host.children as ReactTestRenderer.ReactTestRendererJSON[];
+    const tabs = nodes.filter(n => n.props.accessibilityRole === "tab");
+    expect(tabs.map(n => n.props.accessibilityLabel)).toEqual(["主页","屏幕","触控"]);
+    expect(tabs.filter(n => n.props.accessibilityState.selected).map(n=>n.props.accessibilityLabel)).toEqual([page]);
+    expect(nodes.find(n => n.props.pointerEvents === "none")?.props.importantForAccessibility).toBe("no-hide-descendants");
+  }
+  await act(async () => tree.unmount());
+});
+
+test("picker keeps long app labels and falls back to the package for a blank label", async () => {
+  const longName = "会议资料与协同办公客户端（企业内部测试版）" + "Workspace".repeat(8);
+  const bridge = NativeModules.PhysicalScreen;
+  Object.assign(bridge, {
+    state: jest.fn(async () => ({core:true,manager:true,authorized:true,binder:true,connected:true,session:true})),
+    apps: jest.fn(async () => JSON.stringify({apps:[
+      {packageName:"org.example.workspace", label:longName},
+      {packageName:"org.example.blank", label:"  "},
+    ]})),
+  });
+  const App = require("../App").default;
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {tree = ReactTestRenderer.create(<App />);});
+  try {
+    await navigate(tree, "屏幕");
+    const find = (label:string) => tree.root.findAll(n => n.props.accessibilityLabel===label && typeof n.props.onPress==="function")[0];
+    await act(async () => find("配置应用全屏").props.onPress());
+    expect(find(longName)).toBeDefined();
+    expect(find("org.example.blank")).toBeDefined();
+    await act(async () => find("取消").props.onPress());
+  } finally {
+    await act(async () => tree.unmount());
+  }
+});
+
+test("idle and background do not poll; a session refreshes only in foreground", async () => {
+  const {AppState} = require("react-native");
+  const spy = jest.spyOn(AppState, "addEventListener");
+  jest.useFakeTimers();
+  let active = false;
+  const state = jest.fn(async () => ({session:active,manager:true,binder:true,authorized:true,connected:active,core:true}));
+  Object.assign(NativeModules.PhysicalScreen, {state});
+  const App = require("../App").default;
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  const tick = () => act(async () => {jest.advanceTimersByTime(1800);});
+  try {
+    await act(async () => {tree = ReactTestRenderer.create(<App />);});
+    const change = spy.mock.calls.filter(c => c[0] === "change").pop()![1] as (s:string)=>void;
+    await tick();
+    expect(state).toHaveBeenCalledTimes(1);
+    active = true;
+    await act(async () => change("active"));
+    await tick();
+    expect(state).toHaveBeenCalledTimes(3);
+    await act(async () => change("background"));
+    await tick();
+    expect(state).toHaveBeenCalledTimes(3);
+    active = false;
+    await act(async () => change("active"));
+    await tick();
+    expect(state).toHaveBeenCalledTimes(4);
+  } finally {
+    await act(async () => tree.unmount());
+    spy.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+test("active sessions retry transient status errors but stop after a bounded failure run", async () => {
+  const {AppState} = require("react-native");
+  const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(() => ({remove: jest.fn()}));
+  jest.useFakeTimers();
+  let active = true;
+  const state = jest.fn(async () => ({session:active,manager:true,binder:true,authorized:true,connected:active,core:true}));
+  Object.assign(NativeModules.PhysicalScreen ??= {}, {state});
+  const App = require("../App").default;
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  const tick = () => act(async () => {jest.advanceTimersByTime(1800);});
+  try {
+    await act(async () => {tree = ReactTestRenderer.create(<App />);});
+    const change = spy.mock.calls.filter(c => c[0] === "change").pop()![1] as (s:string)=>void;
+    expect(state).toHaveBeenCalledTimes(1);
+    state.mockRejectedValueOnce(new Error("transient fixture"));
+    await tick();
+    expect(JSON.stringify(tree.toJSON())).toContain("无法读取屏幕状态");
+    await tick();
+    expect(JSON.stringify(tree.toJSON())).not.toContain("无法读取屏幕状态");
+    expect(state).toHaveBeenCalledTimes(3);
+    state.mockRejectedValueOnce(new Error("unavailable fixture"))
+      .mockRejectedValueOnce(new Error("unavailable fixture"))
+      .mockRejectedValueOnce(new Error("unavailable fixture"));
+    await tick();
+    await tick();
+    await tick();
+    await tick();
+    expect(state).toHaveBeenCalledTimes(6);
+    active = false;
+    await act(async () => change("background"));
+    await act(async () => change("active"));
+    await tick();
+    expect(state).toHaveBeenCalledTimes(7);
+  } finally {
+    await act(async () => tree.unmount());
+    spy.mockRestore();
+    jest.useRealTimers();
+  }
+});
+test("a late active-session reply cannot restart polling after resume into idle", async () => {
+  const {AppState} = require("react-native");
+  const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(() => ({remove: jest.fn()}));
+  jest.useFakeTimers();
+  const idle = {session:false, manager:true, binder:true, authorized:true, connected:false, core:true};
+  let resolveOld!: (status: typeof idle) => void;
+  const old = new Promise<typeof idle>(resolve => {resolveOld = resolve;});
+  const state = jest.fn(async () => idle).mockReturnValueOnce(old);
+  Object.assign(NativeModules.PhysicalScreen ??= {}, {state});
+  const App = require("../App").default;
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  try {
+    await act(async () => {tree = ReactTestRenderer.create(<App />);});
+    const change = spy.mock.calls.filter(c => c[0] === "change").pop()![1] as (s:string)=>void;
+    await act(async () => change("background"));
+    await act(async () => change("active"));
+    const resumed = tree.toJSON();
+    await act(async () => resolveOld({...idle, session:true, connected:true}));
+    expect(tree.toJSON()).toEqual(resumed);
+    await act(async () => {jest.advanceTimersByTime(9000);});
+    expect(state).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => tree.unmount());
+    spy.mockRestore();
+    jest.useRealTimers();
   }
 });

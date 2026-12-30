@@ -36,6 +36,7 @@ public final class FoldableSessionService extends Service implements EngineClien
     private static final String ACTION_STOP = "com.bliss.headless.session.STOP";
     private static final Object OWNER_LOCK = new Object();
     private static final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
+    static void dispatch(Runnable event) { worker.execute(event); }
     private static volatile FoldableSessionService running;
     private static boolean developmentSession;
 
@@ -96,11 +97,11 @@ public final class FoldableSessionService extends Service implements EngineClien
 
     /** Call from a visible Activity in response to a user action. */
     public static void startFromVisibleActivity(Context context) {
-        SessionRecovery.noteUserStartRequested(context);
         if (hasDevelopmentSession()) throw new IllegalStateException("请先结束虚拟屏测试会话");
         Intent intent = new Intent(context, FoldableSessionService.class);
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent);
         else context.startService(intent);
+        SessionRecovery.noteUserStartRequested(context);
     }
     public static FoldableSessionService getRunning() { return running; }
 
@@ -121,7 +122,7 @@ public final class FoldableSessionService extends Service implements EngineClien
 
     @Override public void onCreate() {
         super.onCreate();
-        if (hasDevelopmentSession()) { stopSelf(); return; }
+        if (hasDevelopmentSession()) { stopping = true; stopSelf(); return; }
         client = EngineClient.get(this);
 
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -152,6 +153,13 @@ public final class FoldableSessionService extends Service implements EngineClien
                 }
             }
             running = this;
+        }
+    }
+
+    // A stop-only service recreation must never start a shell.
+    private void beginSession() {
+        synchronized (lifecycleLock) {
+            if (stopping || destroyed || monitor != null || running != this) return;
             worker.execute(() -> {
                 if (stopping) return;
                 String error = client.startService();
@@ -169,7 +177,8 @@ public final class FoldableSessionService extends Service implements EngineClien
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) stopSession();
+        if (intent == null || ACTION_STOP.equals(intent.getAction())) stopSession();
+        else beginSession();
         return START_NOT_STICKY;
     }
 
@@ -253,6 +262,7 @@ public final class FoldableSessionService extends Service implements EngineClien
         synchronized (lifecycleLock) {
             if (stopping || destroyed) return;
             stopping = true;
+            if (monitor != null) monitor.cancel(false);
             generation.incrementAndGet();
             try {
                 worker.execute(() -> {
@@ -377,9 +387,11 @@ public final class FoldableSessionService extends Service implements EngineClien
     }
 
     private void refreshOnWorker() {
-        if (stopping) return;
+        if (stopping || running != this) return;
+        String error = client.maintainBinding();
         if (!client.isServiceConnected()) {
             if (presentation != null) closeMirrorOnWorker();
+            if (error != null) { publish("error", error, null); return; }
             publish("disconnected", "引擎未连接；姿态恢复状态无法确认", null);
             return;
         }
@@ -443,7 +455,7 @@ public final class FoldableSessionService extends Service implements EngineClien
         return false;
     }
     @Override public void onDestroy() {
-        client.removeListener(this);
+        if (client != null) client.removeListener(this);
         synchronized (OWNER_LOCK) {
             synchronized (lifecycleLock) {
                 destroyed = true;

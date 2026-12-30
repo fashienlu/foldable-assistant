@@ -8,7 +8,7 @@ on:
         default: false
         type: boolean
       preserve_unsigned_artifact:
-        description: Retain verified unsigned APK privately for one day
+        description: Retain verified unsigned APK as a CI artifact for one day
         required: true
         default: false
         type: boolean
@@ -16,7 +16,7 @@ permissions:
   contents: read
 jobs:
   compile:
-    if: github.event_name == 'workflow_dispatch' && inputs.confirm_free_compute && github.ref_name == 'frontend/v2.4.42'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_free_compute && github.ref_name == 'candidate/v134-unsigned-20261230'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -88,7 +88,7 @@ jobs:
           unzip -tq "$apk"
           sha256sum "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" > /tmp/qa-badging
-          grep "^package: name='com.bliss.headless.rustpreview' versionCode='126' versionName='2.4.42'" /tmp/qa-badging
+          grep "^package: name='com.bliss.headless.rustpreview' versionCode='134' versionName='2.4.50'" /tmp/qa-badging
           grep "native-code: 'arm64-v8a'" /tmp/qa-badging
           unzip -l "$apk" | grep -F 'lib/arm64-v8a/libflip_screen_core.so'
           unzip -l "$apk" | grep -F 'assets/index.android.bundle'
@@ -97,18 +97,18 @@ jobs:
             exit 1
           fi
           test "$(stat -c %s "$apk")" -lt 104857600
-          mkdir -p "$RUNNER_TEMP/foldable-v2442-delivery"
-          cp -- "$apk" "$RUNNER_TEMP/foldable-v2442-delivery/2.4.42-code126-unsigned.apk"
-          (cd "$RUNNER_TEMP/foldable-v2442-delivery" && sha256sum 2.4.42-code126-unsigned.apk > SHA256SUMS)
-          echo 'Unsigned candidate verified. Optional private artifact is retained only when manually selected.'
+          mkdir -p "$RUNNER_TEMP/foldable-v2450-delivery"
+          cp -- "$apk" "$RUNNER_TEMP/foldable-v2450-delivery/2.4.50-code134-unsigned.apk"
+          (cd "$RUNNER_TEMP/foldable-v2450-delivery" && sha256sum 2.4.50-code134-unsigned.apk > SHA256SUMS)
+          echo 'Unsigned candidate verified. Optional CI artifact is retained only when manually selected.'
       - name: Preserve only the verified unsigned APK for delivery
         if: inputs.preserve_unsigned_artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: foldable-v2442-unsigned-${{ github.run_id }}
+          name: foldable-v2450-unsigned-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/foldable-v2442-delivery/2.4.42-code126-unsigned.apk
-            ${{ runner.temp }}/foldable-v2442-delivery/SHA256SUMS
+            ${{ runner.temp }}/foldable-v2450-delivery/2.4.50-code134-unsigned.apk
+            ${{ runner.temp }}/foldable-v2450-delivery/SHA256SUMS
           if-no-files-found: error
           retention-days: 1
           compression-level: 0

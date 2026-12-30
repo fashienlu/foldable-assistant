@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.Handler;
+import android.os.Binder;
+import android.os.SystemClock;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcel;
@@ -67,33 +69,100 @@ public final class EngineClient {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private volatile IBinder binder;
-    private volatile boolean binding;
+    private final BindWindow<Attempt> window = new BindWindow<>();
     private boolean bindingWanted;
+    private Attempt pendingDetach;
 
-    private final ServiceConnection connection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder service) {
-            synchronized (EngineClient.this) {
-                if (!bindingWanted) {
-                    try { Shizuku.unbindUserService(args, connection, true); } catch (Throwable ignored) { }
-                    binding = false;
-                    return;
-                }
-                binder = service;
-                binding = false;
+    // Serialize callbacks with session start/stop. Never unbind by tag in a stale callback.
+    private final class Attempt implements ServiceConnection, IBinder.DeathRecipient {
+        final IBinder manager = Shizuku.getBinder();
+        final IBinder owner = new Binder();
+        IBinder remote;
+
+        @Override public void onServiceConnected(ComponentName name, IBinder service) {
+            FoldableSessionService.dispatch(() -> accept(this, service));
+        }
+
+        @Override public void onServiceDisconnected(ComponentName name) { binderDied(); }
+        @Override public void onBindingDied(ComponentName name) { binderDied(); }
+        @Override public void onNullBinding(ComponentName name) { binderDied(); }
+        @Override public void binderDied() {
+            FoldableSessionService.dispatch(() -> lost(this));
+        }
+    }
+
+    private synchronized void accept(Attempt attempt, IBinder service) {
+        if (!bindingWanted || !window.owns(attempt) || binder != null) return;
+        if (service == null || attempt.manager == null || attempt.manager != Shizuku.getBinder()
+                || !attempt.manager.isBinderAlive() || !hasPermission()) {
+            lost(attempt);
+            return;
+        }
+        Parcel data = Parcel.obtain(), reply = Parcel.obtain();
+        try {
+            attempt.remote = service;
+            service.linkToDeath(attempt, 0);
+            data.writeStrongBinder(attempt.owner);
+            data.writeStrongBinder(attempt.manager);
+            if (!service.transact(Protocol.CMD_ATTACH_OWNER, data, reply, 0)
+                    || reply.readInt() != 1 || !window.connected(attempt)) {
+                lost(attempt);
+                return;
             }
-            Log.i(TAG, "shell service connected");
+            binder = service;
             notifyState();
+        } catch (Exception failure) {
+            lost(attempt);
+        } finally {
+            data.recycle();
+            reply.recycle();
         }
+    }
 
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            binder = null;
-            binding = false;
-            Log.i(TAG, "shell service disconnected");
-            notifyState();
+    // Address the exact Binder and lease, never a new service behind the same Shizuku tag.
+    private String shutdown(Attempt attempt) {
+        // Pre-handshake services (including old versions) may ignore a token on CMD_SHUTDOWN.
+        if (attempt == null || binder == null || attempt.remote != binder || !binder.isBinderAlive()) return null;
+        return callJson(attempt.remote, Protocol.CMD_SHUTDOWN, p -> p.writeStrongBinder(attempt.owner));
+    }
+
+    private void detach(Attempt attempt) {
+        if (attempt == null) return;
+        if (attempt.remote != null) {
+            try { attempt.remote.unlinkToDeath(attempt, 0); } catch (RuntimeException ignored) { }
         }
-    };
+        pendingDetach = attempt;
+        clearCallbacks();
+    }
+
+    // SDK 13.1.5 may throw before clearing its tag cache when the manager dies.
+    // Retry only before another binding exists. Never remove a service by tag.
+    private boolean clearCallbacks() {
+        if (pendingDetach == null) return true;
+        if (window.current() != null || !isBinderAlive() || !hasPermission()) return false;
+        try {
+            Shizuku.unbindUserService(args, pendingDetach, false);
+            pendingDetach = null;
+            return true;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private synchronized void lost(Attempt attempt) {
+        if (!window.failed(attempt, SystemClock.elapsedRealtime())) return;
+        shutdown(attempt);
+        binder = null;
+        detach(attempt);
+        notifyState();
+    }
+
+    private synchronized void checkManager() {
+        Attempt a = window.current();
+        if (a == null) clearCallbacks();
+        if (a != null && (a.manager != Shizuku.getBinder() || !a.manager.isBinderAlive())) lost(a);
+        else notifyState();
+    }
 
     public static EngineClient get(Context context) {
         EngineClient local = instance;
@@ -118,12 +187,8 @@ public final class EngineClient {
                 .daemon(false)
                 .debuggable(false);
         try {
-            Shizuku.addBinderReceivedListenerSticky(this::notifyState);
-            Shizuku.addBinderDeadListener(() -> {
-                binder = null;
-                binding = false;
-                notifyState();
-            });
+            Shizuku.addBinderReceivedListenerSticky(() -> FoldableSessionService.dispatch(this::checkManager));
+            Shizuku.addBinderDeadListener(() -> FoldableSessionService.dispatch(this::checkManager));
             Shizuku.addRequestPermissionResultListener((code, result) -> {
                 notifyState();
             });
@@ -224,49 +289,56 @@ public final class EngineClient {
                     : FoldableSessionService.getRunning() == null) {
                 return "请先在应用中启动折叠屏前台会话。";
             }
+            bindingWanted = true;
             if (!isBinderAlive()) {
                 return "Shizuku 尚未运行，请先打开应用并启动服务。";
             }
             if (!hasPermission()) {
                 return "Shizuku 尚未授权，请先申请授权。";
             }
-            bindingWanted = true;
-            if (isServiceConnected()) {
-                return null;
-            }
-            if (binding) {
-                return null;
-            }
-            binding = true;
-            Shizuku.bindUserService(args, connection);
-            return null;
-        } catch (Throwable e) {
-            binding = false;
+            return maintainBinding();
+        } catch (Exception e) {
             return message(e);
+        }
+    }
+
+    synchronized String maintainBinding() {
+        if (!bindingWanted) return null;
+        long now = SystemClock.elapsedRealtime();
+        Attempt current = window.current();
+        if (current != null) {
+            if (window.expired(now) || current.manager != Shizuku.getBinder()
+                    || !current.manager.isBinderAlive() || (binder != null && !binder.isBinderAlive())) {
+                lost(current);
+            }
+            return null;
+        }
+        if (window.exhausted()) return "连接重试已停止，请结束会话后重新启动。";
+        if (!isBinderAlive() || !hasPermission()) return null;
+        if (!clearCallbacks()) return "旧连接尚未释放，暂不重复绑定。";
+        Attempt next = new Attempt();
+        if (next.manager == null || !window.begin(next, now)) return null;
+        try {
+            Shizuku.bindUserService(args, next);
+            return null;
+        } catch (RuntimeException failure) {
+            lost(next);
+            return message(failure);
         }
     }
 
     public synchronized void stopService() {
         bindingWanted = false;
-        IBinder local = binder;
-        if (local != null) {
-            try {
-                String answer=callJson(Protocol.CMD_SHUTDOWN, null);
-                if(answer.contains(ManualTaskTransfer.RETURN_BLOCKED)){
-                    bindingWanted=true;
-                    throw new IllegalStateException(ManualTaskTransfer.RETURN_BLOCKED);
-                }
-            } catch (IllegalStateException preserve) {
-                throw preserve;
-            } catch (Throwable ignored) {
+        Attempt attempt = window.current();
+        if (binder != null) {
+            String answer = shutdown(attempt);
+            if (answer != null && answer.contains(ManualTaskTransfer.RETURN_BLOCKED)) {
+                throw new IllegalStateException(ManualTaskTransfer.RETURN_BLOCKED);
             }
         }
-        try {
-            Shizuku.unbindUserService(args, connection, true);
-        } catch (Throwable ignored) {
-        }
+        window.stop();
         binder = null;
-        binding = false;
+        detach(attempt);
         notifyState();
     }
 
@@ -288,7 +360,10 @@ public final class EngineClient {
     // ------------------------------------------------------------ commands
 
     public String callJson(int code, Writer writer) {
-        IBinder local = binder;
+        return callJson(binder, code, writer);
+    }
+
+    private String callJson(IBinder local, int code, Writer writer) {
         if (local == null) {
             return Jsons.error("shell service not connected");
         }

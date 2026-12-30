@@ -23,6 +23,9 @@ final class Protocol {
     static final int CMD_SWIPE = 8;
     static final int CMD_KEY = 9;
     static final int CMD_TEXT = 10;
+    // Shizuku UserService destroy transaction, not the AIDL method index.
+    static final int SHIZUKU_DESTROY = 16777115;
+    static final int CMD_ATTACH_OWNER = 60;
     static final int CMD_SHUTDOWN = 14;
     static final int CMD_LOG_TAIL = 16;
 
@@ -80,5 +83,5 @@ final class Protocol {
     /** Class instantiated by Shizuku inside the shell process. Must stay public. */
     static final String SERVICE_CLASS = "com.bliss.headless.DisplayService";
     static final String SERVICE_TAG = "headless-display";
-    static final int SERVICE_VERSION = 32;
+    static final int SERVICE_VERSION = 33;
 }
