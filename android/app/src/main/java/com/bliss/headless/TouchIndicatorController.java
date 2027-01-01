@@ -6,6 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Choreographer;
 import org.json.JSONObject;
 import org.json.JSONArray;
 import java.util.concurrent.ExecutorService;
@@ -22,6 +23,12 @@ final class TouchIndicatorController {
     private boolean closed;
     private boolean enabled;
     private final Runnable poll = this::sample;
+    private final Choreographer.FrameCallback onFrame = time -> sample();
+
+    private void cancelPoll() {
+        main.removeCallbacks(poll);
+        Choreographer.getInstance().removeFrameCallback(onFrame);
+    }
 
     TouchIndicatorController(Context context, EngineClient client) {
         this.context = context.getApplicationContext();
@@ -43,7 +50,7 @@ final class TouchIndicatorController {
         if (closed) return;
         generation++;
         enabled = enabled(context);
-        main.removeCallbacks(poll);
+        cancelPoll();
         if (enabled && Settings.canDrawOverlays(context)) sample(); else overlay.hide();
     }); }
 
@@ -52,7 +59,7 @@ final class TouchIndicatorController {
     private void stopOnMain() {
         generation++;
         enabled = false;
-        main.removeCallbacks(poll);
+        cancelPoll();
         overlay.hide();
     }
 
@@ -88,8 +95,11 @@ final class TouchIndicatorController {
                 JSONArray points = relay.optJSONArray("touch_points");
                 if (overlay.show()) overlay.update(points);
                 else { stopOnMain(); return; }
-                // Coalesce updates; no backlog and no wait inside the input path.
-                main.postDelayed(poll, points != null && points.length() != 0 ? 16 : 33);
+                // Request at most one Binder read per display frame while dragging.
+                // Schedule only after the previous reply, even on high-refresh panels.
+                if (points != null && points.length() != 0)
+                    Choreographer.getInstance().postFrameCallback(onFrame);
+                else main.postDelayed(poll, 33);
             });
         });
     }
