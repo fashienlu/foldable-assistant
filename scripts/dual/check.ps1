@@ -17,4 +17,6 @@ $flags += @('--target=aarch64-linux-android29','-D_GNU_SOURCE')
 javac -cp "$sdk/platforms/android-37.0/android.jar" -d qa-local scripts/dual/DiagnosticWindow.java
 javac -d qa-local android/app/src/main/java/com/bliss/headless/DualTouchStream.java scripts/tests/DualTouchStreamTest.java
 java -cp qa-local com.bliss.headless.DualTouchStreamTest
+javac -encoding UTF-8 -cp qa-local -d qa-local android/app/src/main/java/com/bliss/headless/DiagnosticOwner.java android/app/src/main/java/com/bliss/headless/ControlFixture.java scripts/tests/DiagnosticOwnerTest.java
+java -cp qa-local com.bliss.headless.DiagnosticOwnerTest
 Get-FileHash qa-local/register-only

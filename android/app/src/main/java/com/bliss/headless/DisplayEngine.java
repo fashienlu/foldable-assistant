@@ -234,7 +234,43 @@ final class DisplayEngine {
 
     void checkTaskReturn() { synchronized (lock) { returnBorrowedTasksLocked(); } }
 
+    final DiagnosticOwner diagnostic=new DiagnosticOwner();
+
+    synchronized String rehearsal(int command,android.os.IBinder token) {
+        long now=SystemClock.elapsedRealtime();
+        if (command==Protocol.CMD_REHEARSE) {
+            RehearsalWindow window=new RehearsalWindow(context,diagnostic,token,touchRelay);
+            boolean idle=display==null && coverMirror==null && !ownsPosture && !autoIdleMode
+                    && touchRelay!=null && !touchRelay.ownsTouchRoute();
+            if (!diagnostic.acquire(token,idle,now,window::cancel))
+                return Jsons.error("请先退出其他触控、显示或演练会话");
+            try { new Thread(window,"fold-rehearsal").start(); }
+            catch (Throwable e) {
+                diagnostic.stop(token,"线程启动失败");
+                diagnostic.finish(token,true);
+                return Jsons.error("启动失败");
+            }
+        } else if (command==Protocol.CMD_END_REHEARSAL) {
+            diagnostic.stop(token,"用户停止");
+        } else diagnostic.check(token,now,true);
+        synchronized (diagnostic) {
+            if (!diagnostic.owns(token)) return Jsons.error(diagnostic.state());
+            ControlFixture.Sample point=diagnostic.sample(token);
+            if (point==null) return Jsons.ok(diagnostic.state());
+            try {
+                return new JSONObject(Jsons.ok(diagnostic.state())).put("synthetic",new JSONObject()
+                    .put("moves",point.moves()).put("taps",point.taps())
+                    .put("left",point.left()).put("right",point.right())
+                    .put("rearFirst",point.rearFirst())).toString();
+            } catch (Exception e) {
+                diagnostic.stop(token,"合成面板异常");
+                return Jsons.error("合成面板异常");
+            }
+        }
+    }
+
     void releaseAll() {
+        diagnostic.shutdown();
         Thread watcher = physicalPostureWatcher;
         physicalPostureWatcher = null;
         if (watcher != null) watcher.interrupt();
@@ -775,6 +811,7 @@ final class DisplayEngine {
                         physicalPosture = current;
                     } else if (!previous.equals(current)) {
                         physicalPosture = current;
+                        diagnostic.shutdown();
                         autoIdleMode = false;
                         PhysicalTouchRelay relay = touchRelay;
                         if (relay != null && relay.isActive()) relay.stop();

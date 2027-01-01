@@ -58,6 +58,31 @@ int main(void) {
         CHECK(frames==before+3 && decoded[first*10].id!=id);
         CHECK(!axis(first,TRACK,-1) && !syncPanel(first) && !m.count);
     }
+    // Keep A down across delayed, repeated B taps. Opposite movement in
+    // front coordinates corresponds to increasing raw X on both panels.
+    for (int a=0;a<2;a++) {
+        int b=1-a;
+        CHECK(!down(a,0,7));
+        int aid=decoded[a*10].id;
+        for (int t=1;t<=300;t++) {
+            int old=decoded[a*10].x;
+            CHECK(!axis(a,X,t) && !syncPanel(a));
+            int pos=decoded[a*10].x;
+            CHECK(a?pos<old:pos>old);
+            if (t<50) continue;
+            if (!(t%5)) CHECK(!down(b,0,7));
+            int bid=decoded[b*10].id;
+            int last=decoded[b*10].x;
+            CHECK(bid && !axis(b,X,t) && !syncPanel(b));
+            CHECK(b?decoded[b*10].x<last:decoded[b*10].x>last);
+            CHECK(decoded[b*10].id==bid && decoded[a*10].id==aid && decoded[a*10].x==pos);
+            if (t%5==4) CHECK(!axis(b,TRACK,-1) && !syncPanel(b) && m.count==1);
+        }
+        int bid=decoded[b*10].id;
+        CHECK(!axis(a,TRACK,-1) && !syncPanel(a) && m.count==1);
+        CHECK(!axis(b,X,310) && !syncPanel(b) && decoded[b*10].id==bid);
+        CHECK(!axis(b,TRACK,-1) && !syncPanel(b) && !m.count);
+    }
     m.sequence=65534;
     for (int i=0;i<16;i++) CHECK(!down(i%2,i/2,i/2));
     CHECK(decoded[0].id==65535 && decoded[10].id==1);

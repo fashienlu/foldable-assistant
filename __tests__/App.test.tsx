@@ -22,11 +22,15 @@ test("authorized screen state loads with no automatic privileged action", async 
     session: false,
     core: true,
   }));
+  const rehearsal = jest.fn(async (action: string) => JSON.stringify(
+    action === "stop" ? {error:"已结束"} : {ok:true,detail:"核验中",
+      synthetic:{moves:11,taps:0,left:.14,right:.87,rearFirst:false}}));
   const startSession = jest.fn(),
     touchStart = jest.fn(),
     coverAllowlist = jest.fn();
   NativeModules.PhysicalScreen = {
     state,
+    rehearsal,
     startSession,
     touchStart,
     coverAllowlist,
@@ -44,6 +48,22 @@ test("authorized screen state loads with no automatic privileged action", async 
   expect(refresh.props.accessibilityRole).toBe("button");
   await act(async () => {refresh.props.onPress();});
   expect(state).toHaveBeenCalledTimes(2);
+  const button = (label:string) => tree!.root.findAll(n =>
+    n.props.accessibilityLabel===label && typeof n.props.onPress==="function")[0];
+  expect(rehearsal).not.toHaveBeenCalled();
+  expect(button("启动单次零事件演练").props.disabled).toBe(true);
+  state.mockResolvedValue({...await state(), session:true});
+  await act(async () => {refresh.props.onPress();});
+  expect(button("启动单次零事件演练").props.disabled).toBe(false);
+  await act(async () => {button("启动单次零事件演练").props.onPress();});
+  expect(rehearsal).toHaveBeenCalledWith("start");
+  expect(tree!.root.findByProps({testID:"button-point"})).toBeTruthy();
+  expect(tree!.root.findByProps({testID:"joystick-point"})).toBeTruthy();
+  expect(button("停止演练").props.disabled).toBe(false);
+  await act(async () => {button("停止演练").props.onPress();});
+  expect(rehearsal).toHaveBeenLastCalledWith("stop");
+  expect(tree!.root.findAllByProps({testID:"joystick-point"})).toHaveLength(0);
+  expect(JSON.stringify(tree!.toJSON())).toContain("已结束");
   await navigate(tree!, "屏幕");
   expect(JSON.stringify(tree!.toJSON())).toContain("恢复系统自动折叠");
   expect(JSON.stringify(tree!.toJSON())).toContain("配置应用全屏");

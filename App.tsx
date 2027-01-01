@@ -77,6 +77,9 @@ type Args = {
 type Method = keyof Args;
 type Bridge = { [K in Method]: (params: Args[K]) => Promise<unknown> };
 const native = NativeModules.PhysicalScreen as Bridge | undefined;
+const diagnostic = NativeModules.PhysicalScreen as {
+  rehearsal: (action: "start" | "pulse" | "stop") => Promise<string>;
+} | undefined;
 const rotations: Rotation[] = [0, 90, 180, 270];
 const empty = {};
 type ThemeMode = "system" | "light" | "dark" | "oled";
@@ -166,6 +169,50 @@ function ScreenDashboard() {
     return () => { active = false; subscription?.remove(); };
   }, []);
   const [state, setState] = useState<Status>();
+  const [trial, setTrial] = useState("");
+  const [sample, setSample] = useState<{
+    moves:number; taps:number; left:number; right:number; rearFirst:boolean;
+  }>();
+  const [testing, setTesting] = useState(false);
+  const generation = useRef(0);
+  const stopTrial = useCallback(() => {
+    ++generation.current;
+    setTesting(false);
+    setSample(undefined);
+    setTrial("已请求停止，服务回收前不能重新启动");
+    const id = generation.current;
+    void diagnostic?.rehearsal("stop").then(raw => {
+      if (generation.current === id) setTrial(JSON.parse(raw).error);
+    }).catch(() => setTrial("控制连接中断，等待超时回收"));
+  }, []);
+  useEffect(() => {
+    if (testing && page !== "主页") stopTrial();
+  }, [page, testing, stopTrial]);
+  useEffect(() => {
+    if (!testing) return;
+    const id = ++generation.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const step = async (action: "start" | "pulse") => {
+      try {
+        const result = JSON.parse(await diagnostic!.rehearsal(action));
+        if (id !== generation.current) return;
+        setTrial(result.detail || result.error);
+        setSample(result.ok ? result.synthetic : undefined);
+        if (result.ok) timer = setTimeout(() => void step("pulse"), 250);
+        else setTesting(false);
+      } catch {
+        if (id === generation.current) stopTrial();
+      }
+    };
+    void step("start");
+    return () => {
+      if (timer) clearTimeout(timer);
+      if (generation.current === id) {
+        ++generation.current;
+        void diagnostic?.rehearsal("stop").catch(() => {});
+      }
+    };
+  }, [testing, stopTrial]);
   const [busy, setBusy] = useState(false),
     [resultNotice, setNotice] = useState("");
   const [readFailed, setReadFailed] = useState(false);
@@ -555,6 +602,22 @@ function ScreenDashboard() {
         {section(
           "屏幕诊断",
           <>
+            {hint("双屏需已亮且完全展开。只注册空设备，最多 8 秒，不抓取或注入触控。离开前台自动停止。")}
+            {keyButton("启动单次零事件演练", () => {setTrial("请求核验"); setTesting(true);},
+              testing || busy || !state?.connected || !state.authorized || !state.session)}
+            {keyButton("停止演练", stopTrial, !testing)}
+            {!!trial && hint(trial)}
+            {testing && sample && <View style={[styles.full,{paddingVertical:8}]}>
+              <Text style={{color:text}}>合成演练 · {sample.rearFirst?"外屏先按":"内屏先按"}</Text>
+              <View style={{height:44, marginVertical:8, backgroundColor:palette.raised, borderRadius:12}}>
+                <View style={{position:"absolute",left:"50%",height:44,width:1,backgroundColor:palette.border}}/>
+                <View testID="joystick-point" style={{position:"absolute",top:12,left:`${sample.left*100}%`,
+                  width:20,height:20,borderRadius:10,backgroundColor:palette.selected}}/>
+                {sample.right>=0 && <View testID="button-point" style={{position:"absolute",top:12,left:`${sample.right*100}%`,
+                  width:20,height:20,borderRadius:10,backgroundColor:palette.success}}/>}
+              </View>
+              <Text style={{color:text}}>左摇杆移动 {sample.moves} 帧　右按钮点击 {sample.taps} 次</Text>
+            </View>}
             {exec("查看触控状态", "touchStatus", empty)}
             {exec("查看会话诊断", "diagnostics", empty)}
 

@@ -481,6 +481,10 @@ public final class EngineClient {
         return callJson(Protocol.CMD_STATUS, null);
     }
 
+    String rehearsal(int command,IBinder token) {
+        return callJson(command,p->p.writeStrongBinder(token));
+    }
+
     public String touchStatus() {
         return callJson(Protocol.CMD_TOUCH_STATUS, null);
     }

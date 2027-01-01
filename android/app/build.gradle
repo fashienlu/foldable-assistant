@@ -100,3 +100,4 @@ dependencies {
 tasks.named("preBuild") {
     doFirst { if (!file("src/main/jniLibs/arm64-v8a/libflip_screen_core.so").exists()) throw new GradleException("Missing embedded Rust core") }
 }
+apply from: 'rehearsal.gradle'

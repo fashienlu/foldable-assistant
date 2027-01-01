@@ -1,0 +1,34 @@
+// Generate the digest and executable together. Only the registration build ships.
+def generated = file("$buildDir/generated/rehearsal")
+def helper = new File(generated, "libs/arm64-v8a/libfold_rehearsal.so")
+def digest = new File(generated, "java/com/bliss/headless/RehearsalDigest.java")
+def source = rootProject.file("../scripts/dual")
+android {
+    sourceSets.main.java.srcDir new File(generated, "java")
+    sourceSets.main.jniLibs.srcDir new File(generated, "libs")
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+            keepDebugSymbols += ["**/libfold_rehearsal.so"]
+        }
+    }
+}
+def sdkPath = android.sdkDirectory
+def ndk = android.ndkVersion
+def compileProbe = tasks.register("buildRehearsal", Exec) {
+    inputs.files(fileTree(source) { include "*.c", "*.h" })
+    outputs.files(helper, digest)
+    def host = org.gradle.internal.os.OperatingSystem.current()
+    def platform = host.isWindows() ? "windows" : host.isMacOsX() ? "darwin" : "linux"
+    def compiler = new File(sdkPath,"ndk/$ndk/toolchains/llvm/prebuilt/${platform}-x86_64/bin/clang"+(host.isWindows()?".exe":""))
+    inputs.file(compiler)
+    commandLine compiler, "--target=aarch64-linux-android29", "-D_GNU_SOURCE", "-DREHEARSAL",
+        "-O2", "-Wl,-z,max-page-size=16384", "-Wl,-s", new File(source,"transport.c"), "-o", helper
+    doFirst { helper.parentFile.mkdirs() }
+    doLast {
+        def hash = java.security.MessageDigest.getInstance("SHA-256").digest(helper.bytes).encodeHex()
+        digest.parentFile.mkdirs()
+        digest.text = "package com.bliss.headless; final class RehearsalDigest { static final String SHA = \"$hash\"; }\n"
+    }
+}
+tasks.named("preBuild").configure { dependsOn compileProbe }

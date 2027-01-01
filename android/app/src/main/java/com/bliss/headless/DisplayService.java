@@ -113,6 +113,20 @@ public class DisplayService extends Binder {
                 return true;
             }
             if (engine == null) engine = new DisplayEngine(appContext);
+            if (code==Protocol.CMD_REHEARSE || code==Protocol.CMD_PULSE ||
+                    code==Protocol.CMD_END_REHEARSAL) {
+                reply.writeString(engine.rehearsal(code,data.readStrongBinder()));
+                return true;
+            }
+            if (engine.diagnostic.busy()) {
+                if (code==Protocol.CMD_RELEASE || code==Protocol.CMD_TOUCH_STOP)
+                    engine.diagnostic.shutdown();
+                else if (code!=Protocol.CMD_STATUS && code!=Protocol.CMD_TOUCH_STATUS &&
+                         code!=Protocol.CMD_SCREEN_TOPOLOGY) {
+                    reply.writeString(Jsons.error("单次演练尚未释放，请先停止演练"));
+                    return true;
+                }
+            }
             handle(code, data, reply);
         } catch (Throwable e) {
             Log.e(TAG, "command " + code + " failed", e);

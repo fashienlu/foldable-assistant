@@ -589,6 +589,31 @@ final class PhysicalTouchRelay {
         }
     }
 
+    record VerifiedPanels(int inner,int rear,int coverDisplay) {}
+    VerifiedPanels verifyPanels() throws Exception {
+        Device front=null, back=null;
+        for (Device d:discover()) {
+            if (d.displayPort==147) {
+                if (front!=null) throw new IllegalStateException("内屏不唯一");
+                front=d;
+            } else if (d.displayPort==148) {
+                if (back!=null) throw new IllegalStateException("外屏不唯一");
+                back=d;
+            }
+        }
+        if (front==null || back==null || front.displayId!=0 || back.displayId<=0 ||
+            !front.path.equals("/dev/input/event7") || !back.path.equals("/dev/input/event8") ||
+            !front.name.toLowerCase(Locale.ROOT).contains("synaptics") ||
+            !back.name.toLowerCase(Locale.ROOT).contains("goodix") ||
+            front.inputDeviceId==back.inputDeviceId || front.minX!=0 || front.minY!=0 ||
+            back.minX!=0 || back.minY!=0 || front.maxX!=1223 || front.maxY!=2911 ||
+            back.maxX!=1207 || back.maxY!=1391)
+            throw new IllegalStateException("双屏端口、设备或范围不匹配");
+        checkNativePanel(front.inputDeviceId,"内屏");
+        checkNativePanel(back.inputDeviceId,"外屏");
+        return new VerifiedPanels(front.inputDeviceId,back.inputDeviceId,back.displayId);
+    }
+
     private List<Device> discover() throws Exception {
         String events=run("/system/bin/getevent","-lp");
         String dump=run("dumpsys","input");

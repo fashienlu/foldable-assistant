@@ -16,9 +16,81 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
     super(context);
     react=context;
     client=EngineClient.get(context);
+    react.addLifecycleEventListener(lifecycle);
   }
   @Override public String getName(){ return "PhysicalScreen"; }
-  @Override public void invalidate(){ worker.shutdownNow(); super.invalidate(); }
+  private final ExecutorService control=Executors.newSingleThreadExecutor();
+  private volatile android.os.Binder ticket;
+  private final LifecycleEventListener lifecycle=new LifecycleEventListener(){
+    public void onHostPause(){ endWindow(); }
+    public void onHostDestroy(){ endWindow(); }
+    public void onHostResume(){}
+  };
+  private void endWindow(){ endWindow(null); }
+  private synchronized void endWindow(Promise reply){
+    android.os.Binder previous=ticket;
+    ticket=null;
+    if(previous==null){
+      if(reply!=null) reply.resolve(Jsons.error("本地演练已停止"));
+      return;
+    }
+    control.execute(()->{
+      String result=client.rehearsal(Protocol.CMD_END_REHEARSAL,previous);
+      if(reply==null) return;
+      try {
+        for(int i=0;i<20 && new JSONObject(result).optBoolean("ok");i++){
+          android.os.SystemClock.sleep(100);
+          result=client.rehearsal(Protocol.CMD_PULSE,previous);
+        }
+        if(new JSONObject(result).optBoolean("ok")) result=Jsons.error("正在回收，路由保持锁定");
+      } catch(Exception ignored){ result=Jsons.error("未确认回收"); }
+      reply.resolve(result);
+    });
+  }
+  @Override public synchronized void invalidate(){
+    react.removeLifecycleEventListener(lifecycle);
+    endWindow();
+    control.shutdown();
+    worker.shutdownNow();
+    super.invalidate();
+  }
+  @ReactMethod public void rehearsal(String action,Promise reply){
+    react.runOnUiQueueThread(()->{
+      try {
+        if(action.equals("stop")){
+          endWindow(reply);
+          return;
+        }
+        activity();
+        boolean start=action.equals("start");
+        if(start){
+          if(ticket!=null || FoldableSessionService.getRunning()==null)
+            throw new IllegalStateException("请先连接前台服务并结束已有演练");
+          ticket=new android.os.Binder();
+        }
+        android.os.Binder current=ticket;
+        if(current==null) { reply.resolve(Jsons.error("演练已停止")); return; }
+        control.execute(()->{
+          String value;
+          try {
+            if(ticket!=current || !client.hasPermission() || !client.isServiceConnected())
+              throw new IllegalStateException();
+            value=client.rehearsal(start?Protocol.CMD_REHEARSE:Protocol.CMD_PULSE,current);
+            if(!new JSONObject(value).optBoolean("ok")) {
+              synchronized(this){ if(ticket==current) ticket=null; }
+            }
+          } catch(Throwable failure) {
+            synchronized(this){ if(ticket==current) endWindow(); }
+            value=Jsons.error("服务连接或授权失效，演练停止");
+          }
+          reply.resolve(value);
+        });
+      } catch(Throwable e) {
+        if(!action.equals("start")) endWindow();
+        reply.resolve(Jsons.error(e));
+      }
+    });
+  }
   private Activity activity(){
     Activity a=getReactApplicationContext().getCurrentActivity();
     if(a==null || a.isFinishing() || !a.hasWindowFocus()) throw new IllegalStateException("No foreground activity");

@@ -30,7 +30,10 @@ static int create(void) {
     return ioctl(output,UI_DEV_SETUP,&setup) || ioctl(output,UI_DEV_CREATE) ? -1:0;
 }
 
-#ifdef CONTROLLED_WINDOW
+#if defined(REHEARSAL) && defined(CONTROLLED_WINDOW)
+#error Rehearsal must never include the input transport
+#endif
+#if defined(REHEARSAL) || defined(CONTROLLED_WINDOW)
 #include "lease.h"
 static long millis(void) {
     struct timespec ts;
@@ -38,6 +41,24 @@ static long millis(void) {
     return ts.tv_sec*1000+ts.tv_nsec/1000000;
 }
 
+#endif
+#ifdef REHEARSAL
+// Only register a zero-event touchscreen. No physical input descriptors.
+static int rehearse(void) {
+    Lease l=waiting(millis());
+    struct pollfd pipe={0,POLLIN,0};
+    for (;;) {
+        if (poll(&pipe,1,25)<0 || expired(&l,millis())) return 3;
+        if (pipe.revents & ~POLLIN) return 4;
+        if (pipe.revents) {
+            char cmd;
+            if (read(0,&cmd,1)!=1 || cmd=='S') return 0;
+            if (renew(&l,millis(),cmd)) return 5;
+        }
+    }
+}
+#endif
+#ifdef CONTROLLED_WINDOW
 static int emit(const Event *e,int n) {
     struct input_event report[2+4*SLOTS]={0};
     for (int i=0;i<n;i++) {
@@ -139,7 +160,9 @@ static int window(void) {
 int main(int argc,char **argv) {
     if (argc!=2) return 2;
     int probe=!strcmp(argv[1],"--register-only");
-#ifndef CONTROLLED_WINDOW
+#ifdef REHEARSAL
+    if (strcmp(argv[1],"--rehearse")) return 2;
+#elif !defined(CONTROLLED_WINDOW)
     if (!probe) return 2;
 #else
     if (!probe && strcmp(argv[1],"--supervised")) return 2;
@@ -155,7 +178,9 @@ int main(int argc,char **argv) {
         fflush(stdout);
         sleep(3);
     }
-#ifdef CONTROLLED_WINDOW
+#ifdef REHEARSAL
+    else result=rehearse();
+#elif defined(CONTROLLED_WINDOW)
     else result=window();
 #endif
     // On abort remove the entire input device. A synthetic final UP could
