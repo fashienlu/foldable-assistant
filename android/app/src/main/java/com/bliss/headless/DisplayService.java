@@ -113,7 +113,7 @@ public class DisplayService extends Binder {
                 return true;
             }
             if (engine == null) engine = new DisplayEngine(appContext);
-            if (code==Protocol.CMD_REHEARSE || code==Protocol.CMD_PULSE ||
+            if (code==Protocol.CMD_CONTROLLED || code==Protocol.CMD_REHEARSE || code==Protocol.CMD_PULSE ||
                     code==Protocol.CMD_END_REHEARSAL) {
                 reply.writeString(engine.rehearsal(code,data.readStrongBinder()));
                 return true;

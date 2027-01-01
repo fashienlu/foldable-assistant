@@ -238,8 +238,10 @@ final class DisplayEngine {
 
     synchronized String rehearsal(int command,android.os.IBinder token) {
         long now=SystemClock.elapsedRealtime();
-        if (command==Protocol.CMD_REHEARSE) {
-            RehearsalWindow window=new RehearsalWindow(context,diagnostic,token,touchRelay);
+        boolean live=command==Protocol.CMD_CONTROLLED;
+        if (live && RehearsalDigest.LIVE.isEmpty()) return Jsons.error("未包含受控候选");
+        if (live || command==Protocol.CMD_REHEARSE) {
+            RehearsalWindow window=new RehearsalWindow(context,diagnostic,token,touchRelay,live);
             boolean idle=display==null && coverMirror==null && !ownsPosture && !autoIdleMode
                     && touchRelay!=null && !touchRelay.ownsTouchRoute();
             if (!diagnostic.acquire(token,idle,now,window::cancel))

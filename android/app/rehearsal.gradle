@@ -1,5 +1,6 @@
-// Generate the digest and executable together. Only the registration build ships.
-def generated = file("$buildDir/generated/rehearsal")
+// Separate output roots prevent a stale controlled executable leaking into normal builds.
+def controlled = providers.gradleProperty("foldControlled").orNull == "true"
+def generated = file(controlled ? "$buildDir/generated/controlled" : "$buildDir/generated/rehearsal")
 def helper = new File(generated, "libs/arm64-v8a/libfold_rehearsal.so")
 def digest = new File(generated, "java/com/bliss/headless/RehearsalDigest.java")
 def source = rootProject.file("../scripts/dual")
@@ -9,13 +10,14 @@ android {
     packagingOptions {
         jniLibs {
             useLegacyPackaging true
-            keepDebugSymbols += ["**/libfold_rehearsal.so"]
+            keepDebugSymbols += ["**/libfold_rehearsal.so","**/libfold_window.so"]
         }
     }
 }
 def sdkPath = android.sdkDirectory
 def ndk = android.ndkVersion
 def compileProbe = tasks.register("buildRehearsal", Exec) {
+    inputs.property("controlled",controlled)
     inputs.files(fileTree(source) { include "*.c", "*.h" })
     outputs.files(helper, digest)
     def host = org.gradle.internal.os.OperatingSystem.current()
@@ -28,7 +30,25 @@ def compileProbe = tasks.register("buildRehearsal", Exec) {
     doLast {
         def hash = java.security.MessageDigest.getInstance("SHA-256").digest(helper.bytes).encodeHex()
         digest.parentFile.mkdirs()
-        digest.text = "package com.bliss.headless; final class RehearsalDigest { static final String SHA = \"$hash\"; }\n"
+        def liveHash = ""
+        if (controlled) {
+            def live = new File(helper.parentFile,"libfold_window.so")
+            liveHash = java.security.MessageDigest.getInstance("SHA-256").digest(live.bytes).encodeHex()
+        }
+        digest.text = "package com.bliss.headless; final class RehearsalDigest { static final String LIVE = \"$liveHash\"; static final String SHA = \"$hash\"; }\n"
     }
+}
+if (controlled) {
+    def live = new File(helper.parentFile,"libfold_window.so")
+    def buildLive = tasks.register("buildControlledWindow", Exec) {
+        inputs.files(fileTree(source) { include "*.c","*.h" })
+        outputs.file(live)
+        def tool = new File(sdkPath,"ndk/$ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe")
+        inputs.file(tool)
+        commandLine tool, "--target=aarch64-linux-android29","-D_GNU_SOURCE","-DCONTROLLED_WINDOW",
+            "-O2","-Wl,-z,max-page-size=16384","-Wl,-s",new File(source,"transport.c"),"-o",live
+        doFirst { live.parentFile.mkdirs() }
+    }
+    compileProbe.configure { dependsOn buildLive; inputs.file(live) }
 }
 tasks.named("preBuild").configure { dependsOn compileProbe }

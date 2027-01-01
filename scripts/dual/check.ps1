@@ -19,4 +19,6 @@ javac -d qa-local android/app/src/main/java/com/bliss/headless/DualTouchStream.j
 java -cp qa-local com.bliss.headless.DualTouchStreamTest
 javac -encoding UTF-8 -cp qa-local -d qa-local android/app/src/main/java/com/bliss/headless/DiagnosticOwner.java android/app/src/main/java/com/bliss/headless/ControlFixture.java scripts/tests/DiagnosticOwnerTest.java
 java -cp qa-local com.bliss.headless.DiagnosticOwnerTest
+javac -encoding UTF-8 -cp qa-local -d qa-local android/app/src/main/java/com/bliss/headless/TrialControls.java scripts/tests/TrialControlsTest.java
+java -cp qa-local com.bliss.headless.TrialControlsTest
 Get-FileHash qa-local/register-only

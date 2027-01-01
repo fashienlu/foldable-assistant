@@ -1,5 +1,6 @@
 #include "merge.h"
 #include "lease.h"
+#include "keygate.h"
 static Merge m;
 static int frames, bad, reject;
 static Sent decoded[TOTAL];
@@ -35,6 +36,13 @@ static int down(int p,int slot,int id) {
     return axis(p,SLOT,slot)||axis(p,TRACK,id)||axis(p,X,0)||axis(p,Y,0)||syncPanel(p);
 }
 int main(void) {
+    KeyGate g={0};
+    CHECK(keyEdge(&g,1,1,0)<0);
+    CHECK(!keyEdge(&g,0,1,0) && keyEdge(&g,0,0,5)<0);
+    g.index=0;
+    CHECK(!keyEdge(&g,0,1,100) && !keyEdge(&g,0,0,200));
+    CHECK(!keyEdge(&g,1,1,300) && keyEdge(&g,1,0,400)==1);
+    CHECK(keyEdge(&g,0,1,410)<0 && keyEdge(&g,1,1,410)<0);
     Lease lease=waiting(0);
     CHECK(renew(&lease,0,'H') && renew(&lease,3000,'A'));
     CHECK(!renew(&lease,100,'A') && renew(&lease,101,'A'));

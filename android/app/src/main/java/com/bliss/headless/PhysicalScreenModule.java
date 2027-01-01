@@ -54,6 +54,16 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
     worker.shutdownNow();
     super.invalidate();
   }
+  @ReactMethod public void openTrial(Promise p){
+    react.runOnUiQueueThread(()->{
+      try {
+        if(RehearsalDigest.LIVE.isEmpty() || ticket!=null) throw new IllegalStateException();
+        Activity a=activity();
+        a.startActivity(new android.content.Intent(a,TrialActivity.class));
+        p.resolve(true);
+      } catch(Exception e){ p.reject("TRIAL","受控测试不可用"); }
+    });
+  }
   @ReactMethod public void rehearsal(String action,Promise reply){
     react.runOnUiQueueThread(()->{
       try {
@@ -98,6 +108,7 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
   }
   private WritableMap state(){
     WritableMap s=Arguments.createMap();
+    s.putBoolean("controlled",!RehearsalDigest.LIVE.isEmpty());
     s.putBoolean("manager",client.isManagerInstalled());
     s.putBoolean("binder",client.isBinderAlive());
     s.putBoolean("authorized",client.hasPermission());

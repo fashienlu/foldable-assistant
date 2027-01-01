@@ -25,6 +25,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 type Status = {
+  controlled?: boolean;
   manager: boolean;
   binder: boolean;
   authorized: boolean;
@@ -78,6 +79,7 @@ type Method = keyof Args;
 type Bridge = { [K in Method]: (params: Args[K]) => Promise<unknown> };
 const native = NativeModules.PhysicalScreen as Bridge | undefined;
 const diagnostic = NativeModules.PhysicalScreen as {
+  openTrial: () => Promise<boolean>;
   rehearsal: (action: "start" | "pulse" | "stop") => Promise<string>;
 } | undefined;
 const rotations: Rotation[] = [0, 90, 180, 270];
@@ -602,7 +604,11 @@ function ScreenDashboard() {
         {section(
           "屏幕诊断",
           <>
-            {hint("双屏需已亮且完全展开。只注册空设备，最多 8 秒，不抓取或注入触控。离开前台自动停止。")}
+            {hint("零事件演练仅注册空设备，不抓取或注入触控。双屏需已亮且完全展开。")}
+            {state?.controlled && hint("受控测试会临时接管双屏，需实体键确认。最多 8 秒，任一音量键急停。")}
+            {state?.controlled && keyButton("打开受控双触测试页", () =>
+              void diagnostic?.openTrial().catch(()=>setTrial("受控测试不可用")),
+              testing || busy || !state.connected || !state.authorized || !state.session)}
             {keyButton("启动单次零事件演练", () => {setTrial("请求核验"); setTesting(true);},
               testing || busy || !state?.connected || !state.authorized || !state.session)}
             {keyButton("停止演练", stopTrial, !testing)}
@@ -669,4 +675,3 @@ const styles = StyleSheet.create({
   themeRow:{flexDirection:"row",flexWrap:"wrap",gap:7},themeChip:{minWidth:layout.target,maxWidth:"100%",minHeight:layout.target,borderRadius:24,paddingHorizontal:9,justifyContent:"center",alignItems:"center"},themeLabel:{fontSize:13,fontWeight:"600"},
   resultCard:{padding:14,borderWidth:1,borderRadius:20,gap:7},modalHeader:{padding:14,flexDirection:"row",alignItems:"center",gap:10,borderBottomWidth:1},pickerRow:{borderRadius:18,borderWidth:1,padding:6},
 });
-

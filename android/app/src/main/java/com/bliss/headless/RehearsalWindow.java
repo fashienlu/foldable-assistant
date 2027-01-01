@@ -18,8 +18,9 @@ import java.io.*;
 import java.security.MessageDigest;
 import java.util.concurrent.TimeUnit;
 
-/** One worker per explicit request. There is no live mode or marker source here. */
+/** One worker per explicit request. The optional live helper also requires a physical key sequence. */
 final class RehearsalWindow implements Runnable, SensorEventListener {
+    private final boolean live;
     private final Context context;
     private final DiagnosticOwner owner;
     private final IBinder token;
@@ -28,7 +29,8 @@ final class RehearsalWindow implements Runnable, SensorEventListener {
     private volatile Process child;
     private final IBinder.DeathRecipient death=()->stop("控制端退出");
 
-    RehearsalWindow(Context c, DiagnosticOwner o, IBinder t, PhysicalTouchRelay r) {
+    RehearsalWindow(Context c, DiagnosticOwner o, IBinder t, PhysicalTouchRelay r,boolean live) {
+        this.live=live;
         context=c; owner=o; token=t; relay=r;
     }
     private static long now(){ return SystemClock.elapsedRealtime(); }
@@ -41,7 +43,7 @@ final class RehearsalWindow implements Runnable, SensorEventListener {
     }
     private File verifiedHelper() throws Exception {
         var info=context.getPackageManager().getApplicationInfo(BuildConfig.APPLICATION_ID,0);
-        File f=new File(info.nativeLibraryDir,"libfold_rehearsal.so");
+        File f=new File(info.nativeLibraryDir,live?"libfold_window.so":"libfold_rehearsal.so");
         var stat=Os.lstat(f.getPath());
         if (!f.equals(f.getCanonicalFile()) || !f.getPath().startsWith("/data/app/") ||
             !OsConstants.S_ISREG(stat.st_mode) || (stat.st_uid!=1000 && stat.st_uid!=0) ||
@@ -50,7 +52,7 @@ final class RehearsalWindow implements Runnable, SensorEventListener {
         byte[] hash=MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(f.toPath()));
         StringBuilder hex=new StringBuilder();
         for (byte b:hash) hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-        if (!RehearsalDigest.SHA.contentEquals(hex)) throw new IOException("digest");
+        if (!(live?RehearsalDigest.LIVE:RehearsalDigest.SHA).contentEquals(hex)) throw new IOException("digest");
         return f;
     }
     private static int virtualId() {
@@ -106,15 +108,20 @@ final class RehearsalWindow implements Runnable, SensorEventListener {
             while (!open && now()<until && owner.check(token,now(),false)) Thread.sleep(25);
             if (!open || !ready(panels) || !owner.check(token,now(),false)) return;
             stage="空设备注册或映射";
-            child=new ProcessBuilder(helper.getPath(),"--rehearse").start();
+            child=new ProcessBuilder(helper.getPath(),live?"--supervised":"--rehearse").start();
             int id=-1;
             while (owner.check(token,now(),false)) {
                 if (!ready(panels)) { stop("锁屏、屏幕状态或权限变化"); return; }
-                if (!child.isAlive()) return;
+                if (!child.isAlive()) {
+                    if (live && child.exitValue()==13) stop("无法确认独立实体音量键，已拒绝接管");
+                    if (live && child.exitValue()==14) stop("实体键中止或确认顺序无效");
+                    return;
+                }
                 int seen=virtualId();
                 if (id<0 && seen>=0 && valid(seen,0)) {
                     id=seen;
-                    owner.running(token,now());
+                    if (live) owner.phase(token,now(),"核验实体急停键",true);
+                    else owner.running(token,now());
                     stage="心跳或映射中断";
                 }
                 if (id>=0) {
@@ -123,7 +130,16 @@ final class RehearsalWindow implements Runnable, SensorEventListener {
                     stream.write(armed?'H':'A');
                     stream.flush();
                     armed=true;
-                    owner.step(token);
+                    if (!live) owner.step(token);
+                    else {
+                        InputStream signals=child.getInputStream();
+                        while (signals.available()>0) {
+                            int message=signals.read();
+                            if (message=='K') owner.phase(token,now(),"双手离屏，短按音量减，再短按音量加",false);
+                            else if (message=='L') owner.phase(token,now(),"合并中 · 按任一音量键急停",false);
+                            else return;
+                        }
+                    }
                 }
                 Thread.sleep(50);
             }

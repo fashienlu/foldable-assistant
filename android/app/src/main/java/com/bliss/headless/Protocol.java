@@ -26,7 +26,7 @@ final class Protocol {
     // Shizuku UserService destroy transaction, not the AIDL method index.
     static final int SHIZUKU_DESTROY = 16777115;
     static final int CMD_ATTACH_OWNER = 60;
-    static final int CMD_REHEARSE = 61, CMD_PULSE = 62, CMD_END_REHEARSAL = 63;
+    static final int CMD_REHEARSE = 61, CMD_PULSE = 62, CMD_END_REHEARSAL = 63, CMD_CONTROLLED = 64;
     static final int CMD_SHUTDOWN = 14;
     static final int CMD_LOG_TAIL = 16;
 
@@ -70,7 +70,7 @@ final class Protocol {
     // Only physical-screen UI operations and internal session cleanup are dispatched.
     static boolean isHandledTransaction(int code) {
         return switch (code) {
-            case CMD_REHEARSE, CMD_PULSE, CMD_END_REHEARSAL,
+            case CMD_CONTROLLED, CMD_REHEARSE, CMD_PULSE, CMD_END_REHEARSAL,
                  CMD_STATUS, CMD_RELEASE, CMD_LIST_APPS, CMD_SHUTDOWN, CMD_LOG_TAIL,
                  CMD_COVER_FULLSCREEN, CMD_COVER_FULLSCREEN_LIST, CMD_COVER_ALLOW_ALL,
                  CMD_TOUCH_DEVICES, CMD_TOUCH_START, CMD_TOUCH_STOP, CMD_TOUCH_STATUS,
@@ -85,5 +85,5 @@ final class Protocol {
     /** Class instantiated by Shizuku inside the shell process. Must stay public. */
     static final String SERVICE_CLASS = "com.bliss.headless.DisplayService";
     static final String SERVICE_TAG = "headless-display";
-    static final int SERVICE_VERSION = 34;
+    static final int SERVICE_VERSION = 35;
 }

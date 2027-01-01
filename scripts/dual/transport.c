@@ -59,6 +59,39 @@ static int rehearse(void) {
 }
 #endif
 #ifdef CONTROLLED_WINDOW
+#include "keygate.h"
+#include <stdlib.h>
+#include <limits.h>
+#include <sys/sysmacros.h>
+
+// Never accept a virtual key device or a key event from the UI/Binder channel.
+static int physicalKeys(void) {
+    int found=-1;
+    for (int i=0;i<64;i++) {
+        char path[128],real[PATH_MAX],name[128]={0};
+        snprintf(path,sizeof(path),"/sys/class/input/event%d/device",i);
+        if (!realpath(path,real) || strncmp(real,"/sys/devices/platform/",22) ||
+            !strstr(real,"gpio-keys")) continue;
+        snprintf(path,sizeof(path),"/dev/input/event%d",i);
+        int fd=open(path,O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
+        struct stat st;
+        unsigned char bits[KEY_MAX/8+1]={0};
+        if (fd<0 || fstat(fd,&st) || !S_ISCHR(st.st_mode) ||
+            ioctl(fd,EVIOCGNAME(sizeof(name)-1),name)<0 || strcmp(name,"gpio-keys") ||
+            ioctl(fd,EVIOCGBIT(EV_KEY,sizeof(bits)),bits)<0) return -1;
+        snprintf(path,sizeof(path),"/sys/dev/char/%u:%u/device",major(st.st_rdev),minor(st.st_rdev));
+        char actual[PATH_MAX];
+        if (!realpath(path,actual) || strcmp(real,actual)) return -1;
+        if (!(bits[KEY_VOLUMEUP/8]&(1<<(KEY_VOLUMEUP%8))) ||
+            !(bits[KEY_VOLUMEDOWN/8]&(1<<(KEY_VOLUMEDOWN%8)))) { close(fd); continue; }
+        if (found>=0 || ioctl(fd,EVIOCGKEY(sizeof(bits)),bits)<0 ||
+            bits[KEY_VOLUMEUP/8]&(1<<(KEY_VOLUMEUP%8)) ||
+            bits[KEY_VOLUMEDOWN/8]&(1<<(KEY_VOLUMEDOWN%8))) return -1;
+        found=fd;
+    }
+    return found;
+}
+
 static int emit(const Event *e,int n) {
     struct input_event report[2+4*SLOTS]={0};
     for (int i=0;i<n;i++) {
@@ -68,21 +101,6 @@ static int emit(const Event *e,int n) {
     }
     ssize_t size=n*sizeof(*report);
     return write(output,report,size)==size ? 0:-1;
-}
-
-// A private pipe to the supervisor only. Atomic, bounded, no trace files.
-static int markers(const Merge *m) {
-    unsigned short points[1+3*LIMIT]={0};
-    int n=1;
-    for (int i=0;i<TOTAL;i++) {
-        const Sent *s=&m->output[i];
-        if (!s->id) continue;
-        points[n++]=s->id;
-        points[n++]=s->x;
-        points[n++]=s->y;
-    }
-    points[0]=m->count;
-    return write(1,points,sizeof(points))==sizeof(points)?0:-1;
 }
 
 static int prepare(int p,int fd,Merge *m) {
@@ -119,16 +137,37 @@ static int window(void) {
     if (fstat(0,&st) || !S_ISFIFO(st.st_mode) || fstat(1,&st) ||
         !S_ISFIFO(st.st_mode) || fcntl(1,F_SETFL,O_NONBLOCK)<0) return 2;
     Merge m={0};
-    struct pollfd fds[]={{0,POLLIN,0},{-1,POLLIN,0},{-1,POLLIN,0}};
+    struct pollfd fds[]={{0,POLLIN,0},{-1,POLLIN,0},{-1,POLLIN,0},{-1,POLLIN,0}};
+    KeyGate gate={0};
     Lease lease=waiting(millis());
     for (;;) {
-        if (poll(fds,3,30)<0 || expired(&lease,millis())) return 3;
-        for (int i=0;i<3;i++) if (fds[i].revents & ~POLLIN) return 4;
+        if (poll(fds,4,20)<0 || expired(&lease,millis())) return 3;
+        for (int i=0;i<4;i++) if (fds[i].revents & ~POLLIN) return 4;
         if (fds[0].revents) {
             char cmd;
             if (read(0,&cmd,1)!=1 || cmd=='S') return 0;
             if (renew(&lease,millis(),cmd)) return 5;
             if (cmd=='A') {
+                fds[3].fd=physicalKeys();
+                if (fds[3].fd<0 || write(1,"K",1)!=1) return 13;
+            }
+        }
+        if (fds[3].revents) {
+            struct input_event keys[16];
+            ssize_t size=read(fds[3].fd,keys,sizeof(keys));
+            if (size<=0 || size%sizeof(*keys)) return 14;
+            int confirmed=0;
+            for (unsigned i=0;i<size/sizeof(*keys);i++) {
+                struct input_event e=keys[i];
+                if (e.type==EV_SYN && e.code==SYN_DROPPED) return 14;
+                if (e.type!=EV_KEY) continue;
+                if (e.code!=KEY_VOLUMEUP && e.code!=KEY_VOLUMEDOWN) return 14;
+                confirmed=keyEdge(&gate,e.code==KEY_VOLUMEUP,e.value,millis());
+                if (confirmed<0) return 14;
+            }
+            if (confirmed) {
+                // Require a fresh owner pulse and a quiet emergency channel at takeover.
+                if (expired(&lease,millis()) || poll(&fds[3],1,0)!=0) return 14;
                 for (int p=0;p<2;p++) {
                     int fd=open(p?"/dev/input/event8":"/dev/input/event7",O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);
                     fds[p+1].fd=fd;
@@ -138,9 +177,10 @@ static int window(void) {
                     int fd=fds[p+1].fd;
                     if (expired(&lease,millis()) || ioctl(fd,EVIOCGRAB,1) || prepare(p,fd,&m)) return 7;
                 }
+                if (write(1,"L",1)!=1) return 12;
             }
         }
-        int reported=0;
+
         for (int p=0;p<2;p++) if (fds[p+1].revents) {
             struct input_event batch[64];
             ssize_t bytes=read(fds[p+1].fd,batch,sizeof(batch));
@@ -149,10 +189,8 @@ static int window(void) {
                 if (expired(&lease,millis())) return 3;
                 struct input_event e=batch[i];
                 if (feed(&m,p,(Event){e.type,e.code,e.value},emit)) return 10;
-                reported |= e.type==EV_SYN && e.code==SYN_REPORT;
             }
         }
-        if (reported && markers(&m)) return 12;
     }
 }
 #endif

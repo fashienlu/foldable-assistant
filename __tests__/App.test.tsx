@@ -22,6 +22,7 @@ test("authorized screen state loads with no automatic privileged action", async 
     session: false,
     core: true,
   }));
+  const openTrial = jest.fn(async () => true);
   const rehearsal = jest.fn(async (action: string) => JSON.stringify(
     action === "stop" ? {error:"已结束"} : {ok:true,detail:"核验中",
       synthetic:{moves:11,taps:0,left:.14,right:.87,rearFirst:false}}));
@@ -31,6 +32,7 @@ test("authorized screen state loads with no automatic privileged action", async 
   NativeModules.PhysicalScreen = {
     state,
     rehearsal,
+    openTrial,
     startSession,
     touchStart,
     coverAllowlist,
@@ -52,8 +54,14 @@ test("authorized screen state loads with no automatic privileged action", async 
     n.props.accessibilityLabel===label && typeof n.props.onPress==="function")[0];
   expect(rehearsal).not.toHaveBeenCalled();
   expect(button("启动单次零事件演练").props.disabled).toBe(true);
-  state.mockResolvedValue({...await state(), session:true});
+  expect(JSON.stringify(tree!.toJSON())).not.toContain("打开受控双触测试页");
+  const connected = {...await state(), session:true, controlled:true};
+  state.mockResolvedValue(connected);
   await act(async () => {refresh.props.onPress();});
+  expect(openTrial).not.toHaveBeenCalled();
+  await act(async () => {button("打开受控双触测试页").props.onPress();});
+  expect(openTrial).toHaveBeenCalledTimes(1);
+  expect(rehearsal).not.toHaveBeenCalled();
   expect(button("启动单次零事件演练").props.disabled).toBe(false);
   await act(async () => {button("启动单次零事件演练").props.onPress();});
   expect(rehearsal).toHaveBeenCalledWith("start");

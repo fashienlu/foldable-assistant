@@ -37,6 +37,11 @@ final class DiagnosticOwner {
         if (heartbeat) pulse=now+1200;
         return true;
     }
+    synchronized void phase(Object token,long now,String label,boolean start) {
+        if (!check(token,now,false)) return;
+        if (start) expires=Math.min(expires,now+8000);
+        state=label;
+    }
     synchronized void running(Object token,long now) {
         if (check(token,now,false)) {
             fixture=new ControlFixture();
