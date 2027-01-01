@@ -52,7 +52,7 @@ static int flushPanel(Merge *m,int panel,Writer writeFrame) {
             c->replaced=0;
             if (!c->active) continue;
             int x=panel?((maxX-c->x)*1223+maxX/2)/maxX:c->x;
-            int y=panel?(c->y*2911+maxY/2)/maxY:c->y;
+            int y=panel?((maxY-c->y)*2911+maxY/2)/maxY:c->y;
             if (s->id && s->x==x && s->y==y) continue;
             out[n++]=(Event){ABS,SLOT,i};
             if (!s->id) {

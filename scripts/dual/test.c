@@ -55,10 +55,12 @@ int main(void) {
         CHECK(!down(first,0,42));
         int id=decoded[first*10].id;
         CHECK(id && !down(1-first,0,42) && decoded[first*10].id==id);
-        CHECK(decoded[10].x==1223 && decoded[0].x==0);
+        CHECK(decoded[10].x==1223 && decoded[10].y==2911 && decoded[0].x==0 && decoded[0].y==0);
         CHECK(!axis(1,X,1207) && !axis(1,Y,1391));
         CHECK(!axis(0,X,510) && !syncPanel(0) && decoded[10].x==1223);
-        CHECK(!syncPanel(1) && decoded[10].x==0 && decoded[10].y==2911 && decoded[0].x==510);
+        CHECK(!syncPanel(1) && decoded[10].x==0 && decoded[10].y==0 && decoded[0].x==510);
+        CHECK(!axis(1,Y,691) && !syncPanel(1) && decoded[10].y==1465);
+        CHECK(!axis(0,Y,691) && !syncPanel(0) && decoded[0].y==691);
         int before=frames;
         CHECK(!syncPanel(1) && frames==before);
         CHECK(!axis(1-first,TRACK,-1) && !syncPanel(1-first) && m.count==1 && decoded[first*10].id==id);

@@ -92,6 +92,7 @@ public final class FoldableSessionService extends Service implements EngineClien
     private boolean destroyed;
     private EngineClient client;
     private TouchIndicatorController touchIndicator;
+    void refreshTouchIndicator() { if (!stopping && touchIndicator != null) touchIndicator.refresh(); }
     void startTouchIndicator() { if (!stopping && touchIndicator != null) touchIndicator.start(); }
     void stopTouchIndicator() { if (touchIndicator != null) touchIndicator.stop(); }
     private IdleScreenPresentation presentation;
@@ -396,6 +397,7 @@ public final class FoldableSessionService extends Service implements EngineClien
         if (stopping || running != this) return;
         String error = client.maintainBinding();
         if (!client.isServiceConnected()) {
+            stopTouchIndicator();
             if (presentation != null) closeMirrorOnWorker();
             if (error != null) { publish("error", error, null); return; }
             publish("disconnected", "引擎未连接；姿态恢复状态无法确认", null);
@@ -405,9 +407,15 @@ public final class FoldableSessionService extends Service implements EngineClien
         if (current == null || !current.has("service_version") || !current.has("display_ready")
                 || !current.has("display_id") || !current.has("physical_posture")) {
             if (presentation != null) closeMirrorOnWorker();
+            stopTouchIndicator();
             publish("error", "引擎状态读取失败，无法确认虚拟屏和姿态", null);
             return;
         }
+        // Reuse the existing monitor. Never start a separate permission poll.
+        JSONObject relay = current.optJSONObject("touch_relay");
+        if (relay != null && relay.optBoolean("active") && !relay.optBoolean("suspended")
+                && !relay.optBoolean("pending_release")) startTouchIndicator();
+        else stopTouchIndicator();
         if (presentation != null) {
             JSONObject topology = parse(client.idleDirect("STATUS", "{}"));
             DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);

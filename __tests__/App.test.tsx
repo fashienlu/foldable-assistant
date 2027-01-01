@@ -92,6 +92,10 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
     session: true,
     core: true,
   }));
+  const indicatorPermission = jest.fn(async () => undefined);
+  const indicatorEnabled = jest.fn(async () => undefined);
+  const connected = {...await state(), indicatorEnabled:true, indicatorPermission:false};
+  state.mockResolvedValue(connected);
   const touchDevices = jest.fn(async () =>
     JSON.stringify({
       devices: [
@@ -103,6 +107,8 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
   const touchStart = jest.fn(async () => JSON.stringify({ ok: true }));
   Object.assign(NativeModules.PhysicalScreen, {
     state,
+    indicatorPermission,
+    indicatorEnabled,
     touchDevices,
     touchStart,
   });
@@ -132,6 +138,15 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
   await tap("选择触控设备");
   await tap("/dev/input/event4");
   expect(touchStart).not.toHaveBeenCalled();
+  const toggle = (label:string) => tree!.root.findAll(n =>
+    n.props.accessibilityLabel===label && typeof n.props.onValueChange==="function")[0];
+  expect(toggle("垂直镜像").props.value).toBe(true);
+  expect(toggle("水平镜像").props.value).toBe(true);
+  expect(JSON.stringify(tree!.toJSON())).toContain("悬浮窗未授权");
+  expect(indicatorPermission).not.toHaveBeenCalled();
+  await tap("授权触点指示");
+  expect(indicatorPermission).toHaveBeenCalledWith({});
+  await act(async () => { toggle("垂直镜像").props.onValueChange(false); });
   await tap("90°");
   await navigate(tree!, "主页");
   await navigate(tree!, "触控");
@@ -142,6 +157,18 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
     mirrorX: true,
     mirrorY: false,
   });
+  await tap("恢复同向默认");
+  expect(touchStart).toHaveBeenCalledTimes(1);
+  await tap("启动触控转发");
+  expect(touchStart).toHaveBeenLastCalledWith({path:"/dev/input/event4", angle:0, mirrorX:true, mirrorY:true});
+  const granted={...connected, indicatorPermission:true};
+  state.mockResolvedValue(granted);
+  const refreshButton=tree!.root.findAll(n=>n.props.accessibilityLabel==="刷新状态" && typeof n.props.onPress==="function")[0];
+  await act(async () => { refreshButton.props.onPress(); });
+  expect(JSON.stringify(tree!.toJSON())).toContain("悬浮窗已授权");
+  expect(touchStart).toHaveBeenCalledTimes(2);
+  await act(async () => { toggle("外屏触点指示").props.onValueChange(false); });
+  expect(indicatorEnabled).toHaveBeenCalledWith({enabled:false});
   await act(async () => tree!.unmount());
 });
 
@@ -335,7 +362,8 @@ test("idle and background do not poll; a session refreshes only in foreground", 
   const spy = jest.spyOn(AppState, "addEventListener");
   jest.useFakeTimers();
   let active = false;
-  const state = jest.fn(async () => ({session:active,manager:true,binder:true,authorized:true,connected:active,core:true}));
+  let overlay = false;
+  const state = jest.fn(async () => ({session:active,manager:true,binder:true,authorized:true,connected:active,core:true,indicatorPermission:overlay}));
   Object.assign(NativeModules.PhysicalScreen, {state});
   const App = require("../App").default;
   let tree!: ReactTestRenderer.ReactTestRenderer;
@@ -345,15 +373,21 @@ test("idle and background do not poll; a session refreshes only in foreground", 
     const change = spy.mock.calls.filter(c => c[0] === "change").pop()![1] as (s:string)=>void;
     await tick();
     expect(state).toHaveBeenCalledTimes(1);
+    await navigate(tree, "触控");
+    expect(JSON.stringify(tree.toJSON())).toContain("悬浮窗未授权");
     active = true;
+    overlay = true;
     await act(async () => change("active"));
+    expect(JSON.stringify(tree.toJSON())).toContain("管理悬浮窗权限");
     await tick();
     expect(state).toHaveBeenCalledTimes(3);
     await act(async () => change("background"));
     await tick();
     expect(state).toHaveBeenCalledTimes(3);
     active = false;
+    overlay = false;
     await act(async () => change("active"));
+    expect(JSON.stringify(tree.toJSON())).toContain("悬浮窗未授权");
     await tick();
     expect(state).toHaveBeenCalledTimes(4);
   } finally {
@@ -368,7 +402,8 @@ test("active sessions retry transient status errors but stop after a bounded fai
   const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(() => ({remove: jest.fn()}));
   jest.useFakeTimers();
   let active = true;
-  const state = jest.fn(async () => ({session:active,manager:true,binder:true,authorized:true,connected:active,core:true}));
+  let overlay = false;
+  const state = jest.fn(async () => ({session:active,manager:true,binder:true,authorized:true,connected:active,core:true,indicatorPermission:overlay}));
   Object.assign(NativeModules.PhysicalScreen ??= {}, {state});
   const App = require("../App").default;
   let tree!: ReactTestRenderer.ReactTestRenderer;

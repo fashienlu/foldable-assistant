@@ -226,7 +226,7 @@ function ScreenDashboard() {
   const [path, setPath] = useState<string>(),
     [angle, setAngle] = useState<Rotation>(0);
   const [mirrorX, setMirrorX] = useState(true),
-    [mirrorY, setMirrorY] = useState(false);
+    [mirrorY, setMirrorY] = useState(true);
   const [picker, setPicker] = useState<{ kind: Picks; items: Item[] }>();
   const mounted = useRef(false);
   const foreground = useRef(AppState.currentState !== "background" && AppState.currentState !== "inactive");
@@ -557,8 +557,8 @@ function ScreenDashboard() {
             <Text style={[styles.full, { color: text }]}>
               坐标旋转：{angle}°（以内屏视角为准）
             </Text>
-            {hint("默认前后同向：背面原生横坐标与内屏视角相反，因此默认进行水平坐标转换。")}
-            {keyButton("恢复同向默认", () => {setAngle(0); setMirrorX(true); setMirrorY(false);}, busy)}
+            {hint("默认 0°，水平和垂直镜像均开启。上下方向待实机确认。可单独调整，修改后停止并重新启动转发。")}
+            {keyButton("恢复同向默认", () => {setAngle(0); setMirrorX(true); setMirrorY(true);}, busy)}
             {rotations.map((v) => (
               <React.Fragment key={v}>
                 {keyButton(String(v) + "°", () => setAngle(v), busy, angle === v)}
@@ -597,7 +597,12 @@ function ScreenDashboard() {
                 disabled={busy || !state} onValueChange={(enabled)=>void run("indicatorEnabled",{enabled})}
                 trackColor={{false:palette.border,true:palette.selected}}/>
             </View>
-            {state?.indicatorPermission === false && exec("授权触点指示", "indicatorPermission", empty, {system:true})}
+            {hint(state?.indicatorPermission === undefined ? "悬浮窗权限待确认" :
+              state.indicatorPermission ? (state.indicatorEnabled === false
+                ? "悬浮窗已授权，触点指示已关闭"
+                : "悬浮窗已授权，转发时显示外屏触点")
+                : "悬浮窗未授权，无法显示触点。请在系统设置中允许折叠屏助手显示在其他应用上层。")}
+            {exec(state?.indicatorPermission ? "管理悬浮窗权限" : "授权触点指示", "indicatorPermission", empty, {system:true})}
             {hint("触点指示不拦截输入。当前转发模式尚未实现前后屏合并手势。")}
           </>
         )}

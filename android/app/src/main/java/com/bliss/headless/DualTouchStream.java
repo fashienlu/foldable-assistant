@@ -24,9 +24,21 @@ final class DualTouchStream {
     private long lastTime;
 
     // Raw coordinates in the two panels' native portrait coordinate systems.
-    // The rear face is viewed from the front, so its horizontal axis reverses.
+    // Provisional bixi portrait calibration. The front always stays native.
     static float[] sameDirection(Panel panel, float x, float y) {
-        return new float[] {panel == Panel.REAR ? 1f-x : x, y};
+        boolean rear=panel==Panel.REAR;
+        return transform(x,y,0,rear,rear);
+    }
+
+    static float[] transform(float x,float y,int rotation,boolean mirrorX,boolean mirrorY) {
+        float tx,ty;
+        switch(rotation) {
+            case 90: tx=1-y; ty=x; break;
+            case 180: tx=1-x; ty=1-y; break;
+            case 270: tx=y; ty=1-x; break;
+            default: tx=x; ty=y;
+        }
+        return new float[]{mirrorX?1-tx:tx,mirrorY?1-ty:ty};
     }
 
     List<Frame> update(Panel panel, List<Contact> contacts, long time) {

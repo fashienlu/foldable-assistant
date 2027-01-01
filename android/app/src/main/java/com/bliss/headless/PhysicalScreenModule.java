@@ -24,7 +24,10 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
   private final LifecycleEventListener lifecycle=new LifecycleEventListener(){
     public void onHostPause(){ endWindow(); }
     public void onHostDestroy(){ endWindow(); }
-    public void onHostResume(){}
+    public void onHostResume(){
+      FoldableSessionService session=FoldableSessionService.getRunning();
+      if(session!=null) session.refreshTouchIndicator();
+    }
   };
   private void endWindow(){ endWindow(null); }
   private synchronized void endWindow(Promise reply){
@@ -153,7 +156,7 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
           TouchIndicatorController.setEnabled(react,enabled);
           FoldableSessionService indicatorSession=FoldableSessionService.getRunning();
           if(indicatorSession!=null) {
-            if(enabled) indicatorSession.startTouchIndicator(); else indicatorSession.stopTouchIndicator();
+            indicatorSession.refreshTouchIndicator();
           }
           reply.resolve(null); return;
         case "openManager": reply.resolve(client.openShizukuManager()); return;

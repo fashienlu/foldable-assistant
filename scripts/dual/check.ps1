@@ -21,4 +21,6 @@ javac -encoding UTF-8 -cp qa-local -d qa-local android/app/src/main/java/com/bli
 java -cp qa-local com.bliss.headless.DiagnosticOwnerTest
 javac -encoding UTF-8 -cp qa-local -d qa-local android/app/src/main/java/com/bliss/headless/TrialControls.java scripts/tests/TrialControlsTest.java
 java -cp qa-local com.bliss.headless.TrialControlsTest
+javac -encoding UTF-8 -cp qa-local -d qa-local android/app/src/main/java/com/bliss/headless/IndicatorGate.java scripts/tests/CalibrationTest.java
+java -cp qa-local com.bliss.headless.CalibrationTest
 Get-FileHash qa-local/register-only

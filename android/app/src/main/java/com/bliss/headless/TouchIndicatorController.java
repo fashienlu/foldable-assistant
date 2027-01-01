@@ -19,9 +19,8 @@ final class TouchIndicatorController {
     private final TouchIndicatorOverlay overlay;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService reader = Executors.newSingleThreadExecutor();
-    private int generation;
+    private final IndicatorGate gate = new IndicatorGate();
     private boolean closed;
-    private boolean enabled;
     private final Runnable poll = this::sample;
     private final Choreographer.FrameCallback onFrame = time -> sample();
 
@@ -46,21 +45,20 @@ final class TouchIndicatorController {
             .edit().putBoolean("indicator", value).apply();
     }
 
-    void start() { main.post(() -> {
-        if (closed) return;
-        generation++;
-        enabled = enabled(context);
-        cancelPoll();
-        if (enabled && Settings.canDrawOverlays(context)) sample(); else overlay.hide();
-    }); }
+    void start() { main.post(() -> sync(true)); }
+    void stop() { main.post(() -> sync(false)); }
+    void refresh() { main.post(() -> sync(gate.active)); }
 
-    void stop() { main.post(this::stopOnMain); }
+    private void sync(boolean active) {
+        apply(active, !closed && active && enabled(context) && visible());
+    }
 
-    private void stopOnMain() {
-        generation++;
-        enabled = false;
-        cancelPoll();
-        overlay.hide();
+    private void apply(boolean active, boolean allowed) {
+        switch (gate.update(active, allowed)) {
+            case START: sample(); break;
+            case STOP: cancelPoll(); overlay.hide(); break;
+            case NONE: break;
+        }
     }
 
     private boolean visible() {
@@ -71,30 +69,24 @@ final class TouchIndicatorController {
     }
 
     private void sample() {
-        if (closed || !enabled) return;
-        if (!visible()) {
-            overlay.hide();
-            if (Settings.canDrawOverlays(context)) main.postDelayed(poll, 250);
-            else stopOnMain();
-            return;
-        }
-        final int token = generation;
+        final int token = gate.token();
+        if (closed || !gate.accepts(token)) return;
+        if (!visible()) { apply(true,false); return; }
         reader.execute(() -> {
             JSONObject result = null;
             try { result = new JSONObject(client.touchStatus()); } catch (Exception ignored) {}
             final JSONObject value = result;
             main.post(() -> {
-                if (closed || !enabled || token != generation) return;
+                if (closed || !gate.accepts(token)) return;
                 JSONObject relay = value == null ? null : value.optJSONObject("touch_relay");
-                if (relay == null || !relay.optBoolean("active")) { stopOnMain(); return; }
+                if (relay == null || !relay.optBoolean("active")) { sync(false); return; }
                 if (!visible() || relay.optBoolean("suspended") || relay.optBoolean("pending_release")) {
-                    overlay.hide();
-                    main.postDelayed(poll, 250);
+                    apply(true,false);
                     return;
                 }
                 JSONArray points = relay.optJSONArray("touch_points");
                 if (overlay.show()) overlay.update(points);
-                else { stopOnMain(); return; }
+                else { apply(true,false); return; }
                 // Request at most one Binder read per display frame while dragging.
                 // Schedule only after the previous reply, even on high-refresh panels.
                 if (points != null && points.length() != 0)
@@ -107,7 +99,7 @@ final class TouchIndicatorController {
     void close() { main.post(() -> {
         if (closed) return;
         closed = true;
-        stopOnMain();
+        sync(false);
         reader.shutdownNow();
     }); }
 }

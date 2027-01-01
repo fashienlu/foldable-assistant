@@ -134,8 +134,9 @@ final class TouchIndicatorOverlay {
         markerView = null;
         if (attached && windowManager != null && old != null) {
             try {
+                old.ticker.stop();
                 windowManager.removeView(old);
-            } catch (IllegalArgumentException | IllegalStateException ignored) {
+            } catch (IllegalArgumentException | IllegalStateException | SecurityException ignored) {
                 // A system permission change or display teardown may remove the window first.
             }
         }

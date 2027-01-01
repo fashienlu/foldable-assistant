@@ -515,15 +515,10 @@ final class PhysicalTouchRelay {
     private float[] map(int rawX,int rawY) {
         float x=clamp((rawX-source.minX)/(float)Math.max(1,source.maxX-source.minX));
         float y=clamp((rawY-source.minY)/(float)Math.max(1,source.maxY-source.minY));
-        float tx,ty;
-        switch(rotation) {
-            case 90: tx=1-y; ty=x; break;
-            case 180: tx=1-x; ty=1-y; break;
-            case 270: tx=y; ty=1-x; break;
-            default: tx=x; ty=y;
-        }
-        if(mirrorX)tx=1-tx; if(mirrorY)ty=1-ty;
-        return new float[]{tx*Math.max(1,targetWidth-1),ty*Math.max(1,targetHeight-1)};
+        float[] xy=DualTouchStream.transform(x,y,rotation,mirrorX,mirrorY);
+        xy[0]*=Math.max(1,targetWidth-1);
+        xy[1]*=Math.max(1,targetHeight-1);
+        return xy;
     }
 
     /**
