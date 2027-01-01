@@ -91,6 +91,9 @@ public final class FoldableSessionService extends Service implements EngineClien
     private volatile boolean stopping;
     private boolean destroyed;
     private EngineClient client;
+    private TouchIndicatorController touchIndicator;
+    void startTouchIndicator() { if (!stopping && touchIndicator != null) touchIndicator.start(); }
+    void stopTouchIndicator() { if (touchIndicator != null) touchIndicator.stop(); }
     private IdleScreenPresentation presentation;
     private int mirrorDisplayId = -1, mirrorVirtualId = -1, mirrorPort = -1;
     private String mirrorOwner = "", mirrorError = "";
@@ -124,6 +127,7 @@ public final class FoldableSessionService extends Service implements EngineClien
         super.onCreate();
         if (hasDevelopmentSession()) { stopping = true; stopSelf(); return; }
         client = EngineClient.get(this);
+        touchIndicator = new TouchIndicatorController(this, client);
 
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (Build.VERSION.SDK_INT >= 26 && manager != null) {
@@ -259,6 +263,7 @@ public final class FoldableSessionService extends Service implements EngineClien
     }
     public void stopSession() {
         SessionRecovery.clear(this);
+        stopTouchIndicator();
         synchronized (lifecycleLock) {
             if (stopping || destroyed) return;
             stopping = true;
@@ -284,6 +289,7 @@ public final class FoldableSessionService extends Service implements EngineClien
 
     /** Each cleanup step is attempted even if a preceding operation fails. */
     private void cleanupSessionOnWorker() {
+        stopTouchIndicator();
         StringBuilder errors = new StringBuilder();
         cleanupStep(errors, "镜像及姿态", this::closeMirrorOnWorker);
         cleanupStep(errors, "触控", client::stopTouchRelay);
@@ -455,6 +461,7 @@ public final class FoldableSessionService extends Service implements EngineClien
         return false;
     }
     @Override public void onDestroy() {
+        if (touchIndicator != null) touchIndicator.close();
         if (client != null) client.removeListener(this);
         synchronized (OWNER_LOCK) {
             synchronized (lifecycleLock) {

@@ -15,7 +15,7 @@ public final class FoldableAppearanceModule extends ReactContextBaseJavaModule {
         preferences = context.getSharedPreferences("foldable_appearance", Context.MODE_PRIVATE);
     }
     @Override public String getName() { return "FoldableAppearance"; }
-    private static boolean valid(String mode) { return "system".equals(mode) || "light".equals(mode) || "dark".equals(mode); }
+    private static boolean valid(String mode) { return "system".equals(mode) || "light".equals(mode) || "dark".equals(mode) || "oled".equals(mode); }
     @ReactMethod public void read(Promise promise) {
         String value = preferences.getString("mode", "system");
         promise.resolve(valid(value) ? value : "system");

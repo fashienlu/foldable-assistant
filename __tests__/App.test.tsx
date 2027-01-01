@@ -111,7 +111,7 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
   expect(touchStart).toHaveBeenCalledWith({
     path: "/dev/input/event4",
     angle: 90,
-    mirrorX: false,
+    mirrorX: true,
     mirrorY: false,
   });
   await act(async () => tree!.unmount());

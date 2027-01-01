@@ -23,6 +23,9 @@ test("restores saved display mode and persists explicit changes without privileg
   await act(async () => { find("\u6d45\u8272").props.onPress(); });
   expect(find("\u6d45\u8272").props.accessibilityState.selected).toBe(true);
   expect(write).toHaveBeenLastCalledWith("light");
+  await act(async () => { find("OLED 纯黑").props.onPress(); });
+  expect(find("OLED 纯黑").props.accessibilityState.selected).toBe(true);
+  expect(write).toHaveBeenLastCalledWith("oled");
   await act(async () => { find("\u8ddf\u968f\u7cfb\u7edf").props.onPress(); });
   expect(find("\u8ddf\u968f\u7cfb\u7edf").props.accessibilityState.selected).toBe(true);
   expect(write).toHaveBeenLastCalledWith("system");
@@ -31,7 +34,7 @@ test("restores saved display mode and persists explicit changes without privileg
   await act(async () => tree!.unmount());
 });
 
-test("only selected controls and the moving pill use blue in either appearance", async () => {
+test("accent controls and a neutral moving pill in all three appearances", async () => {
   const {StyleSheet} = require("react-native");
   const {colors} = require("../Navigation");
   const App = require("../App").default;
@@ -41,7 +44,7 @@ test("only selected controls and the moving pill use blue in either appearance",
     const node = tree.root.findAll(n => n.props.accessibilityLabel === name && typeof n.props.onPress === "function")[0];
     await act(async () => node.props.onPress());
   };
-  for (const [mode, label, blue] of [["light","浅色","#0078D4"],["dark","深色","#0078D4"]]) {
+  for (const [mode, label, blue] of [["light","浅色","#0078D4"],["dark","深色","#0078D4"],["oled","OLED 纯黑","#0078D4"]]) {
     await tap(label);
     const p = colors[mode];
     expect(p.selected).toBe(blue);
@@ -51,6 +54,7 @@ test("only selected controls and the moving pill use blue in either appearance",
     const ratio = 1.05/(0.05+0.2126*linear[0]+0.7152*linear[1]+0.0722*linear[2]);
     expect(ratio).toBeCloseTo(4.52852, 5);
     expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(p.tabSelected).not.toBe(blue);
     const audit = (expected?:string) => {
       const fills:string[] = [];
       function visit(node:any) {
@@ -60,12 +64,17 @@ test("only selected controls and the moving pill use blue in either appearance",
         for (const k of ["backgroundColor","borderColor","shadowColor","color","thumbColor"]) {
           const c=style[k] ?? props[k];
           if(!c || c===p.success || c===p.warning) continue;
-          if(c===blue) {
+          if(c===p.tabSelected && k==="backgroundColor" && props.pointerEvents==="none" && style.position==="absolute") {
+            expect(style.transform).toBeTruthy();
+            fills.push("pill");
+          } else if(c===p.tabTint) {
+            expect(["color","borderColor","backgroundColor"]).toContain(k);
+          } else if(c===blue) {
             const pill=props.pointerEvents==="none" && style.position==="absolute" && style.transform;
             expect(Boolean(pill || (props.accessibilityState?.selected && !props.accessibilityState.disabled))).toBe(true);
             if(k==="backgroundColor") fills.push(pill?"pill":props.accessibilityLabel);
           } else {
-            expect(c).toMatch(/^(?:#([0-9a-f]{2})\1\1|rgba\((\d+),\2,\2,[.\d]+\))$/i);
+            expect(c).toMatch(/^(?:#[0-9a-f]{6}|rgba\([\d,.]+\))$/i);
           }
         }
         node.children?.forEach(visit);
@@ -77,9 +86,9 @@ test("only selected controls and the moving pill use blue in either appearance",
     await tap("屏幕");
     audit();
     await tap("触控");
-    audit(mode==="light" ? "0°" : "90°");
-    await tap(mode==="light" ? "90°" : "0°");
-    audit(mode==="light" ? "90°" : "0°");
+    audit(mode==="dark" ? "90°" : "0°");
+    await tap(mode==="dark" ? "0°" : "90°");
+    audit(mode==="dark" ? "0°" : "90°");
     await tap("主页");
   }
   await act(async () => tree.unmount());

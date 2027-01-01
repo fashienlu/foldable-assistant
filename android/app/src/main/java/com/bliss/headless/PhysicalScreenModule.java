@@ -32,6 +32,8 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
     s.putBoolean("connected",client.isServiceConnected());
     s.putBoolean("session",FoldableSessionService.getRunning()!=null);
     s.putBoolean("core",ScreenCore.available());
+    s.putBoolean("indicatorEnabled",TouchIndicatorController.enabled(react));
+    s.putBoolean("indicatorPermission",android.provider.Settings.canDrawOverlays(react));
     return s;
   }
   @ReactMethod public void state(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("state",params,reply)); }
@@ -50,6 +52,8 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
   @ReactMethod public void coverAllowlist(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("coverAllowlist",params,reply)); }
   @ReactMethod public void touchDevices(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchDevices",params,reply)); }
   @ReactMethod public void touchStart(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchStart",params,reply)); }
+  @ReactMethod public void indicatorPermission(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("indicatorPermission",params,reply)); }
+  @ReactMethod public void indicatorEnabled(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("indicatorEnabled",params,reply)); }
   @ReactMethod public void touchStop(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchStop",params,reply)); }
   @ReactMethod public void touchStatus(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("touchStatus",params,reply)); }
   @ReactMethod public void diagnostics(ReadableMap params, Promise reply) { react.runOnUiQueueThread(() -> onMethod("diagnostics",params,reply)); }
@@ -57,6 +61,18 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
     try {
       switch(method) {
         case "state": reply.resolve(state()); return;
+        case "indicatorPermission":
+          activity().startActivity(new android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+              android.net.Uri.parse("package:"+react.getPackageName())));
+          reply.resolve(null); return;
+        case "indicatorEnabled":
+          boolean enabled=need(args,"enabled",Boolean.class);
+          TouchIndicatorController.setEnabled(react,enabled);
+          FoldableSessionService indicatorSession=FoldableSessionService.getRunning();
+          if(indicatorSession!=null) {
+            if(enabled) indicatorSession.startTouchIndicator(); else indicatorSession.stopTouchIndicator();
+          }
+          reply.resolve(null); return;
         case "openManager": reply.resolve(client.openShizukuManager()); return;
         case "requestPermission": reply.resolve(client.requestPermission()); return;
         case "requestSessionNotification":
@@ -80,7 +96,14 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
                   ? new JSONObject().put("apps", new JSONArray(raw)).toString() : raw;
               String error = value.trim().startsWith("{") ? new JSONObject(value).optString("error","") : "";
               react.runOnUiQueueThread(() -> {
-                if(!error.isEmpty()) reply.reject("ENGINE_ERROR",error); else reply.resolve(value);
+                if(!error.isEmpty()) reply.reject("ENGINE_ERROR",error); else {
+                  FoldableSessionService active = FoldableSessionService.getRunning();
+                  if (active != null) {
+                    if ("touchStart".equals(method)) active.startTouchIndicator();
+                    else if ("touchStop".equals(method)) active.stopTouchIndicator();
+                  }
+                  reply.resolve(value);
+                }
               });
             } catch(ScreenCore.PolicyException e) {
               react.runOnUiQueueThread(() -> reply.reject(e.code,e.getMessage()));

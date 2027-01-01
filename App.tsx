@@ -31,6 +31,8 @@ type Status = {
   connected: boolean;
   session: boolean;
   core: boolean;
+  indicatorEnabled?: boolean;
+  indicatorPermission?: boolean;
 };
 type Item = {
   id?: number;
@@ -67,6 +69,8 @@ type Args = {
     mirrorY: boolean;
   };
   touchStop: {};
+  indicatorPermission: {};
+  indicatorEnabled: {enabled: boolean};
   touchStatus: {};
   diagnostics: {};
 };
@@ -75,9 +79,9 @@ type Bridge = { [K in Method]: (params: Args[K]) => Promise<unknown> };
 const native = NativeModules.PhysicalScreen as Bridge | undefined;
 const rotations: Rotation[] = [0, 90, 180, 270];
 const empty = {};
-type ThemeMode = "system" | "light" | "dark";
+type ThemeMode = "system" | "light" | "dark" | "oled";
 const appearance = NativeModules.FoldableAppearance as { read: () => Promise<ThemeMode>; write: (mode: ThemeMode) => Promise<boolean> } | undefined;
-const hasMode = (value: unknown): value is ThemeMode => value === "system" || value === "light" || value === "dark";
+const hasMode = (value: unknown): value is ThemeMode => value === "system" || value === "light" || value === "dark" || value === "oled";
 const pickNames = {
   states: "选择折叠状态",
   apps: "选择应用",
@@ -132,8 +136,8 @@ function ScreenDashboard() {
   const { width, fontScale } = useWindowDimensions();
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
   const [reduceMotion, setReduceMotion] = useState(true);
-  const dark = themeMode === "dark" || (themeMode === "system" && scheme === "dark");
-  const palette = dark ? colors.dark : colors.light;
+  const dark = themeMode === "dark" || themeMode === "oled" || (themeMode === "system" && scheme === "dark");
+  const palette = themeMode === "oled" ? colors.oled : dark ? colors.dark : colors.light;
   const [page, setPage] = useState<Page>("主页");
   const offsets = useRef<Partial<Record<Page, number>>>({});
   const {cell, stacked, size} = navigationMetrics(width, fontScale);
@@ -151,7 +155,7 @@ function ScreenDashboard() {
   const wide = width >= 600 && fontScale <= 1.2;
   const selectTheme = (mode: ThemeMode, persist = true) => {
     setThemeMode(mode);
-    Appearance.setColorScheme?.(mode === "system" ? "unspecified" : mode);
+    Appearance.setColorScheme?.(mode === "system" ? "unspecified" : mode === "oled" ? "dark" : mode);
     if (persist) void appearance?.write(mode).catch(() => {});
   };
   useEffect(() => {
@@ -172,7 +176,7 @@ function ScreenDashboard() {
   const lock = useRef(false);
   const [path, setPath] = useState<string>(),
     [angle, setAngle] = useState<Rotation>(0);
-  const [mirrorX, setMirrorX] = useState(false),
+  const [mirrorX, setMirrorX] = useState(true),
     [mirrorY, setMirrorY] = useState(false);
   const [picker, setPicker] = useState<{ kind: Picks; items: Item[] }>();
   const mounted = useRef(false);
@@ -407,7 +411,7 @@ function ScreenDashboard() {
         {page === "主页" && <View style={styles.appearance}>
           <Text style={[styles.eyebrow, { color: muted }]}>外观</Text>
           <View style={styles.themeRow}>
-            {([ ["system","跟随系统"], ["light","浅色"], ["dark","深色"] ] as const).map(([mode,label]) => (
+            {([ ["system","跟随系统"], ["light","浅色"], ["dark","深色"], ["oled","OLED 纯黑"] ] as const).map(([mode,label]) => (
               <Action reduce={reduceMotion} key={mode} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:themeMode===mode}} onPress={() => selectTheme(mode)}
                 style={({pressed})=>[styles.themeChip,{backgroundColor:themeMode===mode?palette.selected:pressed?palette.border:palette.raised}]}><Text style={[styles.themeLabel,{color:themeMode===mode?palette.onSelected:text}]}>{label}</Text></Action>
             ))}
@@ -502,8 +506,10 @@ function ScreenDashboard() {
               pick: "devices",
             })}
             <Text style={[styles.full, { color: text }]}>
-              坐标旋转：{angle}°
+              坐标旋转：{angle}°（以内屏视角为准）
             </Text>
+            {hint("默认前后同向：背面原生横坐标与内屏视角相反，因此默认进行水平坐标转换。")}
+            {keyButton("恢复同向默认", () => {setAngle(0); setMirrorX(true); setMirrorY(false);}, busy)}
             {rotations.map((v) => (
               <React.Fragment key={v}>
                 {keyButton(String(v) + "°", () => setAngle(v), busy, angle === v)}
@@ -536,6 +542,14 @@ function ScreenDashboard() {
               { disabled: !path }
             )}
             {exec("停止触控转发", "touchStop", empty)}
+            <View style={styles.mirror}>
+              <Text style={{color:text}}>外屏触点指示</Text>
+              <Switch accessibilityLabel="外屏触点指示" value={state?.indicatorEnabled ?? true}
+                disabled={busy || !state} onValueChange={(enabled)=>void run("indicatorEnabled",{enabled})}
+                trackColor={{false:palette.border,true:palette.selected}}/>
+            </View>
+            {state?.indicatorPermission === false && exec("授权触点指示", "indicatorPermission", empty, {system:true})}
+            {hint("触点指示不拦截输入。当前转发模式尚未实现前后屏合并手势。")}
           </>
         )}
         {section(

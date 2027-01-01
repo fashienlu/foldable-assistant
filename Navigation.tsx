@@ -10,16 +10,22 @@ export const destinations = {
 } as const;
 export const colors = {
   dark: {
-    bg:"#000000", panel:"#141414", raised:"#242424", border:"#414141",
-    text:"#FAFAFA", muted:"#C8C8C8", secondary:"#999999", selected:"#0078D4",
+    bg:"#171719", panel:"#222225", raised:"#2E2E32", border:"#414145",
+    text:"#F5F5F7", muted:"#B7B7BF", secondary:"#999999", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#8BDDBD", warning:"#FFD084",
-    glass:"rgba(24,24,24,0.88)", edge:"rgba(255,255,255,0.38)",
+    glass:"rgba(28,28,28,0.88)", edge:"rgba(255,255,255,0.23)", tabSelected:"#454545", tabTint:"#A7CFFF",
+  },
+  oled: {
+    bg:"#000000", panel:"#0D0D0E", raised:"#19191A", border:"#353537",
+    text:"#F5F5F7", muted:"#B7B7BF", secondary:"#999999", selected:"#0078D4",
+    onSelected:"#FFFFFF", success:"#8BDDBD", warning:"#FFD084",
+    glass:"rgba(20,20,20,0.88)", edge:"rgba(255,255,255,0.23)", tabSelected:"#454545", tabTint:"#A7CFFF",
   },
   light: {
-    bg:"#F5F5F5", panel:"#FFFFFF", raised:"#EEEEEE", border:"#D6D6D6",
-    text:"#171717", muted:"#505050", secondary:"#656565", selected:"#0078D4",
+    bg:"#FFFFFF", panel:"#FFFFFF", raised:"#F5F5F7", border:"#DEDFE5",
+    text:"#19191B", muted:"#60616A", secondary:"#656565", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#106349", warning:"#794600",
-    glass:"rgba(250,250,250,0.88)", edge:"rgba(0,0,0,0.17)",
+    glass:"rgba(250,250,250,0.88)", edge:"rgba(0,0,0,0.13)", tabSelected:"#E4E4E4", tabTint:"#005EAD",
   },
 };
 export const layout = {columns:840, gap:14, target:48, inset:12, rim:6};
@@ -65,13 +71,13 @@ export function Navigation({page, select, palette, reduce, cell, size, stacked}:
       style={({pressed})=>[...item, {opacity:pressed?0.75:1}]}>
       {labelFor(label, palette.muted)}
     </Pressable>)}
-    {/* The inverse translation keeps white glyphs stationary inside the moving clip. */}
+    {/* The inverse translation keeps accent glyphs stationary inside the moving clip. */}
     <Animated.View pointerEvents="none" importantForAccessibility="no-hide-descendants"
       accessibilityElementsHidden style={{position:"absolute", top:layout.rim, left:layout.rim,
-      overflow:"hidden",width:cell, height:size, borderRadius:radius, backgroundColor:palette.selected,
+      overflow:"hidden",width:cell, height:size, borderRadius:radius, backgroundColor:palette.tabSelected,
       transform:[{translateX:position}]}}>
       <Animated.View style={{width:cell*tabs.length, flexDirection:"row", transform:[{translateX:inverse}]}}>
-        {tabs.map(label => <View style={item} key={label}>{labelFor(label,palette.onSelected)}</View>)}
+        {tabs.map(label => <View style={item} key={label}>{labelFor(label,palette.tabTint)}</View>)}
       </Animated.View>
     </Animated.View>
   </View>;

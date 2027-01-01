@@ -206,7 +206,7 @@ final class TouchIndicatorOverlay {
                 float fade = 1f;
                 if (pointer.releasedAt != 0L) {
                     fade = 1f - Math.min(1f, (now - pointer.releasedAt) / (float) RELEASE_FADE_MS);
-                    animate = fade > 0f;
+                    animate |= fade > 0f;
                 }
                 long age = now - pointer.pressedAt;
                 float ripple = age < RIPPLE_DURATION_MS
