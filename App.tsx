@@ -1,6 +1,6 @@
 import {colors, destinations, layout, Navigation, navigationMetrics, type Page} from "./Navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import releaseInfo from "./release-info.json";
+import { Linking } from "react-native";
 import {
   AccessibilityInfo,
   Alert,
@@ -146,6 +146,18 @@ function ScreenDashboard() {
   const palette = themeMode === "oled" ? colors.oled : dark ? colors.dark : colors.light;
   const [page, setPage] = useState<Page>("主页");
   const [releaseOpen, setReleaseOpen] = useState(false);
+  const [linkError, setLinkError] = useState(false);
+  const {versionName, versionCode} = NativeModules.PhysicalScreen ?? {};
+  const versionKnown = typeof versionName === "string" && /^\d+\.\d+\.\d+$/.test(versionName)
+    && Number.isSafeInteger(versionCode) && versionCode > 0;
+  const releaseUrl = versionKnown ? `https://github.com/fashienlu/foldable-assistant/releases/tag/v${versionName}` : "";
+  const versionLabel = versionKnown ? `当前版本 ${versionName}（${versionCode}）` : "当前版本读取失败";
+  async function openRelease() {
+    if (!releaseUrl) return;
+    setLinkError(false);
+    try { await Linking.openURL(releaseUrl); }
+    catch { setLinkError(true); }
+  }
   const offsets = useRef<Partial<Record<Page, number>>>({});
   const {cell, stacked, size} = navigationMetrics(width, fontScale);
   const columns = width >= layout.columns && fontScale <= 1.2 && page !== "触控";
@@ -440,6 +452,13 @@ function ScreenDashboard() {
     <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
       <StatusBar barStyle={dark ? "light-content" : "dark-content"} />
       <View style={{flex:1}}>
+      <View style={{alignItems:"flex-end",paddingHorizontal:12,backgroundColor:bg}}>
+        <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="关于"
+          accessibilityHint="查看当前版本和更新日志" onPress={() => {setLinkError(false); setReleaseOpen(true);}}
+          style={({pressed})=>[styles.themeChip,{minHeight:48,paddingHorizontal:18,backgroundColor:pressed?palette.border:palette.raised}]}>
+          <Text style={[styles.heading,{color:text}]}>关于</Text>
+        </Action>
+      </View>
       <PageScroll key={page} page={page} offsets={offsets.current} style={{flex:1}} contentContainerStyle={[styles.frame, {
         padding: narrow ? 12 : wide ? 22 : 16, paddingBottom:size+54, maxWidth:columns?1100:760 }]}>
         <View style={styles.hero}>
@@ -468,16 +487,6 @@ function ScreenDashboard() {
             ))}
           </View>
         </View>}
-        {page === "主页" && <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="版本与更新日志" onPress={() => setReleaseOpen(true)}
-          style={({pressed}) => [styles.card,{backgroundColor:pressed?palette.raised:panel,borderColor:palette.border,padding:narrow?14:18}]}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text style={[styles.heading,{color:text}]}>版本与更新日志</Text>
-              <Text style={[styles.eyebrow,{color:muted}]}>v{releaseInfo.version} · Build {releaseInfo.code}</Text>
-            </View>
-            <Text accessible={false} style={[styles.heading,{color:muted}]}>›</Text>
-          </View>
-        </Action>}
         {notice !== "" && <View accessibilityLiveRegion="polite" style={[styles.resultCard,{backgroundColor:panel,borderColor:palette.border}]}>
           <Text accessibilityRole="header" style={[styles.heading,{color:text}]}>操作结果</Text><Text selectable style={[styles.full,{color:muted}]}>{notice}</Text>
         </View>}
@@ -653,15 +662,20 @@ function ScreenDashboard() {
         <Modal visible={releaseOpen} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => setReleaseOpen(false)}>
           <SafeAreaView style={{flex:1,backgroundColor:bg}}>
             <View style={[styles.modalHeader,{backgroundColor:panel,borderColor:palette.border}]}>
-              <Text accessibilityRole="header" style={[styles.heading,{color:text,flex:1}]}>更新日志</Text>
-              <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="关闭更新日志" onPress={() => setReleaseOpen(false)} style={[styles.refresh,{backgroundColor:palette.raised,borderColor:palette.border}]}><Text accessible={false} style={[styles.actionIcon,{color:text}]}>×</Text></Action>
+              <Text accessibilityRole="header" style={[styles.heading,{color:text,flex:1}]}>关于</Text>
+              <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="关闭关于" onPress={() => setReleaseOpen(false)} style={[styles.refresh,{backgroundColor:palette.raised,borderColor:palette.border}]}><Text accessible={false} style={[styles.actionIcon,{color:text}]}>×</Text></Action>
             </View>
             <ScrollView contentContainerStyle={[styles.frame,{padding:narrow?12:18,maxWidth:wide?920:640}]}>
-              {releaseInfo.entries.map((entry,index)=><View key={entry.version} style={[styles.card,{backgroundColor:panel,borderColor:palette.border,padding:16}]}>
-                <Text accessibilityRole="header" style={[styles.heading,{color:text}]}>{entry.version} ({entry.code}){index===0?" · 当前版本":""}</Text>
-                <Text style={[styles.eyebrow,{color:muted}]}>{entry.date}</Text>
-                {entry.changes.map((change,i)=><Text key={i} style={[styles.full,{color:text}]}>• {change}</Text>)}
-              </View>)}
+              <Text selectable accessibilityLabel={versionLabel} style={[styles.heading,{color:text}]}>{versionLabel}</Text>
+              <Action reduce={reduceMotion} accessibilityRole="link" accessibilityLabel="更新日志"
+                accessibilityHint="打开 GitHub 上此版本的发布说明" disabled={!versionKnown}
+                accessibilityState={{disabled:!versionKnown}} onPress={() => void openRelease()}
+                style={({pressed})=>[styles.themeChip,{minHeight:48,backgroundColor:pressed?palette.border:palette.selected}]}>
+                <Text style={[styles.heading,{color:palette.onSelected}]}>更新日志</Text>
+              </Action>
+              <Text style={[styles.full,{color:muted}]}>在浏览器或 GitHub 中查看此版本的发布说明。</Text>
+              {linkError && <View><Text accessibilityRole="alert" style={{color:text}}>无法打开链接，请复制到浏览器重试。</Text>
+                <Text selectable style={{color:text}}>{releaseUrl}</Text></View>}
             </ScrollView>
           </SafeAreaView>
         </Modal>

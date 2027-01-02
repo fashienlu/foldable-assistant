@@ -88,7 +88,7 @@ jobs:
           unzip -tq "$apk"
           sha256sum "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" > /tmp/qa-badging
-          grep "^package: name='com.bliss.headless.rustpreview' versionCode='137' versionName='2.4.53'" /tmp/qa-badging
+          grep "^package: name='com.bliss.headless.rustpreview' versionCode='138' versionName='2.4.54'" /tmp/qa-badging
           grep "native-code: 'arm64-v8a'" /tmp/qa-badging
           unzip -l "$apk" | grep -F 'lib/arm64-v8a/libflip_screen_core.so'
           unzip -l "$apk" | grep -F 'assets/index.android.bundle'
@@ -97,18 +97,18 @@ jobs:
             exit 1
           fi
           test "$(stat -c %s "$apk")" -lt 104857600
-          mkdir -p "$RUNNER_TEMP/foldable-v2453-delivery"
-          cp -- "$apk" "$RUNNER_TEMP/foldable-v2453-delivery/2.4.53-code137-unsigned.apk"
-          (cd "$RUNNER_TEMP/foldable-v2453-delivery" && sha256sum 2.4.53-code137-unsigned.apk > SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/foldable-v2454-delivery"
+          cp -- "$apk" "$RUNNER_TEMP/foldable-v2454-delivery/2.4.54-code138-unsigned.apk"
+          (cd "$RUNNER_TEMP/foldable-v2454-delivery" && sha256sum 2.4.54-code138-unsigned.apk > SHA256SUMS)
           echo 'Unsigned candidate verified. Optional CI artifact is retained only when manually selected.'
       - name: Preserve only the verified unsigned APK for delivery
         if: inputs.preserve_unsigned_artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: foldable-v2453-unsigned-${{ github.run_id }}
+          name: foldable-v2454-unsigned-${{ github.run_id }}
           path: |
-            ${{ runner.temp }}/foldable-v2453-delivery/2.4.53-code137-unsigned.apk
-            ${{ runner.temp }}/foldable-v2453-delivery/SHA256SUMS
+            ${{ runner.temp }}/foldable-v2454-delivery/2.4.54-code138-unsigned.apk
+            ${{ runner.temp }}/foldable-v2454-delivery/SHA256SUMS
           if-no-files-found: error
           retention-days: 1
           compression-level: 0

@@ -465,27 +465,49 @@ test("a late active-session reply cannot restart polling after resume into idle"
   }
 });
 
-test("version and changelog are visible offline without privileged actions", async () => {
-  const {AppState} = require("react-native");
-  const appListener = jest.spyOn(AppState, "addEventListener").mockImplementation(() => ({remove: jest.fn()}));
-  NativeModules.PhysicalScreen = {
-    state: jest.fn(async () => ({manager:true,binder:true,authorized:true,connected:true,session:false,core:true})),
-    startSession: jest.fn(),
-  };
-  const App = require("../App").default;
+test.each(["浅色","深色","OLED 纯黑"])("fixed About on narrow screen in %s uses installed release", async mode => {
+  const rn = require("react-native");
+  const listener = jest.spyOn(rn.AppState,"addEventListener").mockImplementation(()=>({remove:jest.fn()}));
+  const size = jest.spyOn(rn,"useWindowDimensions").mockReturnValue({width:280,height:420,scale:2,fontScale:1.3});
+  const open = jest.spyOn(rn.Linking,"openURL").mockResolvedValue(true);
   const release = require("../release-info.json");
   expect(require("../package.json").version).toBe(release.version);
-  expect(release.entries[0].version).toBe(release.version);
-  expect(release.entries[0].code).toBe(release.code);
-  let tree: ReactTestRenderer.ReactTestRenderer | undefined;
-  await act(async () => { tree = ReactTestRenderer.create(<App />); });
-  const find = (label: string) => tree!.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === "function")[0];
-  expect(JSON.stringify(tree!.toJSON())).toContain(release.version);
-  await act(async () => { find("版本与更新日志").props.onPress(); });
-  expect(JSON.stringify(tree!.toJSON())).toContain("当前版本");
-  expect(JSON.stringify(tree!.toJSON())).toContain("2.4.51");
-  await act(async () => { find("关闭更新日志").props.onPress(); });
-  expect(NativeModules.PhysicalScreen.startSession).not.toHaveBeenCalled();
-  await act(async () => tree!.unmount());
-  appListener.mockRestore();
+  Object.assign(NativeModules.PhysicalScreen,{
+    versionName:release.version,versionCode:release.code,
+    state:jest.fn(async()=>({connected:false,session:false,authorized:false})),
+  });
+  const App = require("../App").default;
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+  const find = (label:string) => tree.root.findAll(n=>n.props.accessibilityLabel===label && typeof n.props.onPress==="function")[0];
+  try {
+    await act(async()=>{tree=ReactTestRenderer.create(<App/>);});
+    await act(async()=>{find(mode).props.onPress();});
+    expect(find(mode).props.accessibilityState.selected).toBe(true);
+    expect(find("更新日志")).toBeUndefined();
+    for (const tab of ["主页","屏幕","触控"]) {
+      await navigate(tree,tab);
+      expect(find("关于").props.accessibilityRole).toBe("button");
+      await act(async()=>{find("关于").props.onPress();});
+      expect(JSON.stringify(tree.toJSON())).toContain("当前版本 2.4.54（138）");
+      expect(find("更新日志").props.accessibilityRole).toBe("link");
+      await act(async()=>{await find("更新日志").props.onPress();});
+      expect(open).toHaveBeenLastCalledWith("https://github.com/fashienlu/foldable-assistant/releases/tag/v2.4.54");
+      await act(async()=>{find("关闭关于").props.onPress();});
+    }
+    Object.assign(NativeModules.PhysicalScreen,{versionName:"2.4.53",versionCode:137});
+    open.mockRejectedValueOnce(new Error("no handler"));
+    await act(async()=>{find("关于").props.onPress();});
+    await act(async()=>{find("更新日志").props.onPress();});
+    expect(JSON.stringify(tree.toJSON())).toContain("https://github.com/fashienlu/foldable-assistant/releases/tag/v2.4.53");
+    await act(async()=>{find("关闭关于").props.onPress();});
+    Object.assign(NativeModules.PhysicalScreen,{versionName:undefined});
+    await act(async()=>{find("关于").props.onPress();});
+    expect(find("更新日志").props.disabled).toBe(true);
+    expect(JSON.stringify(tree.toJSON())).toContain("当前版本读取失败");
+  } finally {
+    await act(async()=>tree?.unmount());
+    listener.mockRestore();
+    open.mockRestore();
+    size.mockRestore();
+  }
 });

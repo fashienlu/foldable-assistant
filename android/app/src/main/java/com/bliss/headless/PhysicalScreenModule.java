@@ -18,6 +18,17 @@ public final class PhysicalScreenModule extends ReactContextBaseJavaModule {
     client=EngineClient.get(context);
     react.addLifecycleEventListener(lifecycle);
   }
+  @Override public java.util.Map<String,Object> getConstants(){
+    java.util.Map<String,Object> result=new java.util.HashMap<>();
+    try {
+      android.content.pm.PackageInfo info=react.getPackageManager().getPackageInfo(react.getPackageName(),0);
+      result.put("versionName",info.versionName);
+      result.put("versionCode",(double)info.getLongVersionCode());
+    } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+      // About reports missing metadata and disables the link.
+    }
+    return result;
+  }
   @Override public String getName(){ return "PhysicalScreen"; }
   private final ExecutorService control=Executors.newSingleThreadExecutor();
   private volatile android.os.Binder ticket;
