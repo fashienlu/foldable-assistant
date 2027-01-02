@@ -13,19 +13,19 @@ export const colors = {
     bg:"#171719", panel:"#222225", raised:"#2E2E32", border:"#414145",
     text:"#F5F5F7", muted:"#B7B7BF", secondary:"#999999", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#8BDDBD", warning:"#FFD084",
-    glass:"rgba(28,28,28,0.88)", edge:"rgba(255,255,255,0.23)", tabSelected:"#454545", tabTint:"#A7CFFF",
+    glass:"rgba(34,34,37,0.84)", edge:"rgba(255,255,255,0.23)", tabSelected:"#353538", tabTint:"#69B1FF",
   },
   oled: {
     bg:"#000000", panel:"#0D0D0E", raised:"#19191A", border:"#353537",
     text:"#F5F5F7", muted:"#B7B7BF", secondary:"#999999", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#8BDDBD", warning:"#FFD084",
-    glass:"rgba(20,20,20,0.88)", edge:"rgba(255,255,255,0.23)", tabSelected:"#454545", tabTint:"#A7CFFF",
+    glass:"rgba(13,13,14,0.84)", edge:"rgba(255,255,255,0.23)", tabSelected:"#232324", tabTint:"#69B1FF",
   },
   light: {
     bg:"#FFFFFF", panel:"#FFFFFF", raised:"#F5F5F7", border:"#DEDFE5",
     text:"#19191B", muted:"#60616A", secondary:"#656565", selected:"#0078D4",
     onSelected:"#FFFFFF", success:"#106349", warning:"#794600",
-    glass:"rgba(250,250,250,0.88)", edge:"rgba(0,0,0,0.13)", tabSelected:"#E4E4E4", tabTint:"#005EAD",
+    glass:"rgba(255,255,255,0.84)", edge:"rgba(0,0,0,0.13)", tabSelected:"#EAEAEC", tabTint:"#0066CE",
   },
 };
 export const layout = {columns:840, gap:14, target:48, inset:12, rim:6};
@@ -34,9 +34,9 @@ export const layout = {columns:840, gap:14, target:48, inset:12, rim:6};
 export function navigationMetrics(width: number, fontScale: number) {
   const frame = 2 * (layout.inset + layout.rim + 1);
   const cell = Math.max(layout.target, Math.min(112, Math.floor((width - frame) / tabs.length)));
-  const stacked = cell < 80 || fontScale > 1.2;
+  const stacked = true; // WD uses vertically stacked icon and label at all mobile widths.
   const lines = 30 * fontScale > cell - 4 ? 2 : 1;
-  const size = stacked ? Math.max(layout.target, Math.ceil(34 + 22 * fontScale * lines)) : layout.target;
+  const size = Math.max(54, Math.ceil(30 + 18 * fontScale * lines));
   return {cell, stacked, size};
 }
 
@@ -54,7 +54,7 @@ export function Navigation({page, select, palette, reduce, cell, size, stacked}:
     const resized = lastCell.current !== cell;
     lastCell.current = cell;
     if (reduce || resized) { position.setValue(offset); return; }
-    const motion = Animated.timing(position, {toValue:offset, duration:220, easing:Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver:true, isInteraction:false});
+    const motion = Animated.timing(position, {toValue:offset, duration:380, easing:Easing.bezier(0.22, 0.88, 0.23, 1.09), useNativeDriver:true, isInteraction:false});
     motion.start();
     return () => motion.stop();
   }, [position, offset, reduce, cell]);
@@ -62,7 +62,7 @@ export function Navigation({page, select, palette, reduce, cell, size, stacked}:
   const item = [s.item, stacked && s.stacked, {width:cell, height:size}];
   const labelFor = (label:Page, color:string) => <>
     <TabIcon label={label} color={color}/>
-    <Text style={{fontSize:15,fontWeight:"600",color,textAlign:"center"}}>{label}</Text>
+    <Text style={{fontSize:12,fontWeight:"600",color,textAlign:"center"}}>{label}</Text>
   </>;
   return <View accessibilityRole="tablist" style={[s.shell, s.bottom,
     {borderRadius:radius+layout.rim, backgroundColor:palette.glass, borderColor:palette.edge}]}>
@@ -84,7 +84,7 @@ export function Navigation({page, select, palette, reduce, cell, size, stacked}:
 }
 function TabIcon({label,color}:{label:Page;color:string}) {
   const line = {borderColor:color,borderWidth:1.7};
-  return <View accessible={false} pointerEvents="none" style={{width:18,height:18,alignItems:"center",justifyContent:"center"}}>
+  return <View accessible={false} pointerEvents="none" style={{width:21,height:21,alignItems:"center",justifyContent:"center"}}>
     {label==="主页" ? <>
       <View style={{...line,width:12,height:12,position:"absolute",top:3,transform:[{rotate:"45deg"}],borderRightWidth:0,borderBottomWidth:0}}/>
       <View style={{...line,width:13,height:9,marginTop:7,borderTopWidth:0}}/>

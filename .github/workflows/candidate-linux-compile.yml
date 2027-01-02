@@ -88,7 +88,7 @@ jobs:
           unzip -tq "$apk"
           sha256sum "$apk"
           "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$apk" > /tmp/qa-badging
-          grep "^package: name='com.bliss.headless.rustpreview' versionCode='134' versionName='2.4.50'" /tmp/qa-badging
+          grep "^package: name='com.bliss.headless.rustpreview' versionCode='135' versionName='2.4.51'" /tmp/qa-badging
           grep "native-code: 'arm64-v8a'" /tmp/qa-badging
           unzip -l "$apk" | grep -F 'lib/arm64-v8a/libflip_screen_core.so'
           unzip -l "$apk" | grep -F 'assets/index.android.bundle'

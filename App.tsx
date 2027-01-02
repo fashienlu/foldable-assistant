@@ -225,7 +225,7 @@ function ScreenDashboard() {
   const lock = useRef(false);
   const [path, setPath] = useState<string>(),
     [angle, setAngle] = useState<Rotation>(0);
-  const [mirrorX, setMirrorX] = useState(true),
+  const [mirrorX, setMirrorX] = useState(false),
     [mirrorY, setMirrorY] = useState(true);
   const [picker, setPicker] = useState<{ kind: Picks; items: Item[] }>();
   const mounted = useRef(false);
@@ -447,7 +447,7 @@ function ScreenDashboard() {
               <Text accessibilityRole="header" style={[styles.title, { color: text, fontSize: width < 320 ? 21 : 26 }]}>{page === "主页" ? "折叠屏助手" : page === "屏幕" ? "屏幕管理" : "外屏触控"}</Text>
             </View>
             <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="刷新状态" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void refresh()}
-              style={({ pressed }) => [styles.refresh, { backgroundColor: pressed ? palette.border : palette.raised, borderColor: palette.border }]}>
+              style={({ pressed }) => [styles.refresh, { backgroundColor: pressed ? palette.border : palette.glass, borderColor: palette.border }]}>
               <Text accessible={false} allowFontScaling={false} style={[styles.actionIcon, {color:busy ? muted : text}]}>↻</Text>
             </Action>
           </View>
@@ -557,8 +557,8 @@ function ScreenDashboard() {
             <Text style={[styles.full, { color: text }]}>
               坐标旋转：{angle}°（以内屏视角为准）
             </Text>
-            {hint("默认 0°，水平和垂直镜像均开启。上下方向待实机确认。可单独调整，修改后停止并重新启动转发。")}
-            {keyButton("恢复同向默认", () => {setAngle(0); setMirrorX(true); setMirrorY(true);}, busy)}
+            {hint("默认 0°，水平镜像关闭、垂直镜像开启。根据实机反馈校准；修改后停止并重新启动转发。")}
+            {keyButton("恢复同向默认", () => {setAngle(0); setMirrorX(false); setMirrorY(true);}, busy)}
             {rotations.map((v) => (
               <React.Fragment key={v}>
                 {keyButton(String(v) + "°", () => setAngle(v), busy, angle === v)}
@@ -656,9 +656,9 @@ function ScreenDashboard() {
 
 const styles = StyleSheet.create({
   frame:{alignSelf:"center",width:"100%",paddingBottom:28,gap:layout.gap},
-  hero:{paddingHorizontal:4,paddingTop:6,gap:6},
+  hero:{paddingHorizontal:4,paddingTop:6,gap:8},
   appearance:{flexDirection:"row",alignItems:"center",flexWrap:"wrap",gap:10,paddingHorizontal:4},
-  header:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:12},
+  header:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8},
   headerText:{flex:1,minWidth:0,gap:4},
   eyebrow:{fontSize:12,fontWeight:"600",letterSpacing:0.35},
   title:{fontWeight:"700",letterSpacing:-0.5},
@@ -671,9 +671,9 @@ const styles = StyleSheet.create({
   mirror:{flexWrap:"wrap",width:"100%",minHeight:layout.target,flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
   actions:{flexDirection:"row",flexWrap:"wrap",gap:8},
   full:{width:"100%",paddingVertical:4,lineHeight:21},
-  button:{minWidth:layout.target,maxWidth:"100%",minHeight:layout.target,borderRadius:16,borderWidth:1,paddingHorizontal:10,paddingVertical:9,justifyContent:"center",alignItems:"center",overflow:"hidden"},
+  button:{minWidth:layout.target,maxWidth:"100%",minHeight:layout.target,borderRadius:22,borderWidth:1,paddingHorizontal:10,paddingVertical:9,justifyContent:"center",alignItems:"center",overflow:"hidden"},
   buttonLabel:{fontSize:14,fontWeight:"600",textAlign:"center",lineHeight:20},
-  refresh:{width:layout.target,height:layout.target,borderRadius:24,borderWidth:1,justifyContent:"center",alignItems:"center"},
+  refresh:{width:44,height:44,borderRadius:22,borderWidth:1,justifyContent:"center",alignItems:"center",flexShrink:0},
   actionIcon:{fontSize:27,lineHeight:32,textAlign:"center",includeFontPadding:false},
   statusPill:{minHeight:24,flexDirection:"row",alignItems:"center",gap:8},
   dot:{width:8,height:8,borderRadius:4},statusLabel:{fontWeight:"600",fontSize:13,flex:1},

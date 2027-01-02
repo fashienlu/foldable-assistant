@@ -141,7 +141,7 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
   const toggle = (label:string) => tree!.root.findAll(n =>
     n.props.accessibilityLabel===label && typeof n.props.onValueChange==="function")[0];
   expect(toggle("垂直镜像").props.value).toBe(true);
-  expect(toggle("水平镜像").props.value).toBe(true);
+  expect(toggle("水平镜像").props.value).toBe(false);
   expect(JSON.stringify(tree!.toJSON())).toContain("悬浮窗未授权");
   expect(indicatorPermission).not.toHaveBeenCalled();
   await tap("授权触点指示");
@@ -154,13 +154,13 @@ test("touch picker accepts only discovered selectable devices; relay waits for p
   expect(touchStart).toHaveBeenCalledWith({
     path: "/dev/input/event4",
     angle: 90,
-    mirrorX: true,
+    mirrorX: false,
     mirrorY: false,
   });
   await tap("恢复同向默认");
   expect(touchStart).toHaveBeenCalledTimes(1);
   await tap("启动触控转发");
-  expect(touchStart).toHaveBeenLastCalledWith({path:"/dev/input/event4", angle:0, mirrorX:true, mirrorY:true});
+  expect(touchStart).toHaveBeenLastCalledWith({path:"/dev/input/event4", angle:0, mirrorX:false, mirrorY:true});
   const granted={...connected, indicatorPermission:true};
   state.mockResolvedValue(granted);
   const refreshButton=tree!.root.findAll(n=>n.props.accessibilityLabel==="刷新状态" && typeof n.props.onPress==="function")[0];
@@ -303,7 +303,7 @@ test("capsule moves on native driver and honors reduced motion", async () => {
     expect(timing).not.toHaveBeenCalled();
     await act(async () => tree.update(view("触控", false)));
     expect(timing).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      toValue:184, duration:220, useNativeDriver:true, isInteraction:false,
+      toValue:184, duration:380, useNativeDriver:true, isInteraction:false,
     }));
     expect(start).toHaveBeenCalledTimes(1);
     await act(async () => tree.update(view("屏幕", true)));

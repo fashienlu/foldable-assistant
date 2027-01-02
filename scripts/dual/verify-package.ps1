@@ -33,7 +33,7 @@ try {
     }
 } finally { $zip.Dispose() }
 $meta=& "$sdk/build-tools/37.0.0/aapt.exe" dump badging $Apk
-if ($LASTEXITCODE -or $meta[0] -notmatch "name='com.bliss.headless.rustpreview' versionCode='134'" -or
+if ($LASTEXITCODE -or $meta[0] -notmatch "name='com.bliss.headless.rustpreview' versionCode='135'" -or
     !($meta -match "^native-code: 'arm64-v8a'$")) { throw 'Package mismatch' }
 $meta[0]
 (Get-FileHash $Apk).Hash
