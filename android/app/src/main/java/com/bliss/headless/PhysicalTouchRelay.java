@@ -104,6 +104,7 @@ final class PhysicalTouchRelay {
     private volatile String cachedTopologyJson;
     private volatile long cachedTopologyAt;
     private long downTime;
+    private long moveInjectCount, moveInjectTotalUs, moveInjectMaxUs;
     private int targetWidth=1,targetHeight=1;
     private Object inputManager;
     private Method inject,setDisplay;
@@ -163,6 +164,9 @@ final class PhysicalTouchRelay {
                     points.put(point);
                 }
                 j.put("touch_points",points);
+                j.put("move_inject_count",moveInjectCount);
+                j.put("move_inject_avg_us",moveInjectCount==0?0:moveInjectTotalUs/moveInjectCount);
+                j.put("move_inject_max_us",moveInjectMaxUs);
             } catch(Throwable ignored) {}
         }
         return j.toString();
@@ -232,6 +236,7 @@ final class PhysicalTouchRelay {
                 error=""; suspended=false; pendingRelease=false; stoppedByFold=false;
                 sawOpenPostureSinceStart=!"CLOSED".equals(FoldStateController.physicalBaseStateName());
                 currentSlot=0; contacts.clear(); sent.clear(); sentTracking.clear();
+                moveInjectCount=moveInjectTotalUs=moveInjectMaxUs=0;
                 touchPointSnapshot=new int[0];
                 Process p=new ProcessBuilder("/system/bin/getevent","-lt",selected.path)
                         .redirectErrorStream(true).start();
@@ -462,7 +467,17 @@ final class PhysicalTouchRelay {
             long now=SystemClock.uptimeMillis(); if(downTime==0)downTime=now;
             MotionEvent ev=MotionEvent.obtain(downTime,now,action,ids.size(),pp,pc,0,0,1f,1f,
                     source.inputDeviceId,0,InputDevice.SOURCE_TOUCHSCREEN,0);
-            try { setDisplay.invoke(ev,Display.DEFAULT_DISPLAY); Object r=inject.invoke(inputManager,ev,2);
+            try {
+                setDisplay.invoke(ev,Display.DEFAULT_DISPLAY);
+                // MOVE needs dispatch acceptance, not completion in the target app.
+                // Keep contact transitions/CANCEL synchronous; never reorder pointer IDs.
+                boolean move=action==MotionEvent.ACTION_MOVE;
+                long started=move?SystemClock.elapsedRealtimeNanos():0;
+                Object r=inject.invoke(inputManager,ev,TouchInjectionPolicy.mode(move));
+                if(move) {
+                    long us=(SystemClock.elapsedRealtimeNanos()-started)/1000;
+                    moveInjectCount++; moveInjectTotalUs+=us; moveInjectMaxUs=Math.max(moveInjectMaxUs,us);
+                }
                 if(r instanceof Boolean && !((Boolean)r)) throw new IllegalStateException("系统拒绝触摸注入");
             } finally { ev.recycle(); }
         } catch(Throwable e) {

@@ -1,6 +1,6 @@
 {
   "name": "flip-screen-assistant",
-  "version": "2.4.52",
+  "version": "2.4.53",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
