@@ -1,5 +1,6 @@
 import {colors, destinations, layout, Navigation, navigationMetrics, type Page} from "./Navigation";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import releaseInfo from "./release-info.json";
 import {
   AccessibilityInfo,
   Alert,
@@ -144,6 +145,7 @@ function ScreenDashboard() {
   const dark = themeMode === "dark" || themeMode === "oled" || (themeMode === "system" && scheme === "dark");
   const palette = themeMode === "oled" ? colors.oled : dark ? colors.dark : colors.light;
   const [page, setPage] = useState<Page>("主页");
+  const [releaseOpen, setReleaseOpen] = useState(false);
   const offsets = useRef<Partial<Record<Page, number>>>({});
   const {cell, stacked, size} = navigationMetrics(width, fontScale);
   const columns = width >= layout.columns && fontScale <= 1.2 && page !== "触控";
@@ -466,6 +468,16 @@ function ScreenDashboard() {
             ))}
           </View>
         </View>}
+        {page === "主页" && <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="版本与更新日志" onPress={() => setReleaseOpen(true)}
+          style={({pressed}) => [styles.card,{backgroundColor:pressed?palette.raised:panel,borderColor:palette.border,padding:narrow?14:18}]}>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={[styles.heading,{color:text}]}>版本与更新日志</Text>
+              <Text style={[styles.eyebrow,{color:muted}]}>v{releaseInfo.version} · Build {releaseInfo.code}</Text>
+            </View>
+            <Text accessible={false} style={[styles.heading,{color:muted}]}>›</Text>
+          </View>
+        </Action>}
         {notice !== "" && <View accessibilityLiveRegion="polite" style={[styles.resultCard,{backgroundColor:panel,borderColor:palette.border}]}>
           <Text accessibilityRole="header" style={[styles.heading,{color:text}]}>操作结果</Text><Text selectable style={[styles.full,{color:muted}]}>{notice}</Text>
         </View>}
@@ -638,6 +650,21 @@ function ScreenDashboard() {
       </PageScroll>
       <Navigation {...{page,palette,cell,size,stacked}} select={setPage} reduce={reduceMotion}/>
       </View>
+        <Modal visible={releaseOpen} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => setReleaseOpen(false)}>
+          <SafeAreaView style={{flex:1,backgroundColor:bg}}>
+            <View style={[styles.modalHeader,{backgroundColor:panel,borderColor:palette.border}]}>
+              <Text accessibilityRole="header" style={[styles.heading,{color:text,flex:1}]}>更新日志</Text>
+              <Action reduce={reduceMotion} accessibilityRole="button" accessibilityLabel="关闭更新日志" onPress={() => setReleaseOpen(false)} style={[styles.refresh,{backgroundColor:palette.raised,borderColor:palette.border}]}><Text accessible={false} style={[styles.actionIcon,{color:text}]}>×</Text></Action>
+            </View>
+            <ScrollView contentContainerStyle={[styles.frame,{padding:narrow?12:18,maxWidth:wide?920:640}]}>
+              {releaseInfo.entries.map((entry,index)=><View key={entry.version} style={[styles.card,{backgroundColor:panel,borderColor:palette.border,padding:16}]}>
+                <Text accessibilityRole="header" style={[styles.heading,{color:text}]}>{entry.version} ({entry.code}){index===0?" · 当前版本":""}</Text>
+                <Text style={[styles.eyebrow,{color:muted}]}>{entry.date}</Text>
+                {entry.changes.map((change,i)=><Text key={i} style={[styles.full,{color:text}]}>• {change}</Text>)}
+              </View>)}
+            </ScrollView>
+          </SafeAreaView>
+        </Modal>
         <Modal visible={picker !== undefined} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => setPicker(undefined)}>
           <SafeAreaView style={{ flex: 1, backgroundColor: bg }}>
             <View style={[styles.modalHeader,{backgroundColor:panel,borderColor:palette.border}]}>

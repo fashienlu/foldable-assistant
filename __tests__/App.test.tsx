@@ -464,3 +464,28 @@ test("a late active-session reply cannot restart polling after resume into idle"
     jest.useRealTimers();
   }
 });
+
+test("version and changelog are visible offline without privileged actions", async () => {
+  const {AppState} = require("react-native");
+  const appListener = jest.spyOn(AppState, "addEventListener").mockImplementation(() => ({remove: jest.fn()}));
+  NativeModules.PhysicalScreen = {
+    state: jest.fn(async () => ({manager:true,binder:true,authorized:true,connected:true,session:false,core:true})),
+    startSession: jest.fn(),
+  };
+  const App = require("../App").default;
+  const release = require("../release-info.json");
+  expect(require("../package.json").version).toBe(release.version);
+  expect(release.entries[0].version).toBe(release.version);
+  expect(release.entries[0].code).toBe(release.code);
+  let tree: ReactTestRenderer.ReactTestRenderer | undefined;
+  await act(async () => { tree = ReactTestRenderer.create(<App />); });
+  const find = (label: string) => tree!.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === "function")[0];
+  expect(JSON.stringify(tree!.toJSON())).toContain(release.version);
+  await act(async () => { find("版本与更新日志").props.onPress(); });
+  expect(JSON.stringify(tree!.toJSON())).toContain("当前版本");
+  expect(JSON.stringify(tree!.toJSON())).toContain("2.4.51");
+  await act(async () => { find("关闭更新日志").props.onPress(); });
+  expect(NativeModules.PhysicalScreen.startSession).not.toHaveBeenCalled();
+  await act(async () => tree!.unmount());
+  appListener.mockRestore();
+});
